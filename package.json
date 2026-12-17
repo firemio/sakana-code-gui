@@ -1,0 +1,21 @@
+{
+  "name": "sakana-code-gui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Unofficial cross-platform desktop GUI (harness) for Sakana Code, built on sakanacode-core.",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@10.34.5",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @sakana-gui/desktop dev",
+    "dev:runtime": "cargo run -p sakana-runtime",
+    "build": "pnpm --filter @sakana-gui/desktop build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "tauri": "pnpm --filter @sakana-gui/desktop tauri",
+    "rust:check": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings",
+    "rust:test": "cargo test --workspace"
+  }
+}

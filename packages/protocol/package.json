@@ -1,0 +1,22 @@
+{
+  "name": "@sakana-gui/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Typed bridge between the Sakana Code GUI and the sakana-runtime harness: RPC types, core event bindings, transports, and the pure session state machine.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

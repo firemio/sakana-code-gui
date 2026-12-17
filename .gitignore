@@ -1,0 +1,22 @@
+# Node / pnpm
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Tauri / Rust
+target/
+apps/desktop/src-tauri/gen/schemas/
+apps/desktop/src-tauri/resources/session-*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log

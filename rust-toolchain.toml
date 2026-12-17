@@ -1,0 +1,7 @@
+# sakanacode-core 0.2.x uses std APIs stabilized after 1.96 (`Option::map_or_default`),
+# so the workspace pins the toolchain it is known to build with. rustup installs it on
+# first `cargo` invocation in this directory; the machine's default toolchain is untouched.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

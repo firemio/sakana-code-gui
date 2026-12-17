@@ -1,0 +1,49 @@
+[package]
+name = "sakana-runtime"
+description = "Transport-agnostic harness runtime for sakanacode-core: sessions, auth, models, and the Op/Event bridge a GUI needs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "sakana_runtime"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sakana-runtime"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+default = ["standalone"]
+# The standalone `sakana-runtime` binary: serves the runtime over WebSocket so
+# a browser (dev mode, E2E tests) or another shell can drive it.
+standalone = ["dep:tokio-tungstenite"]
+
+[dependencies]
+sakanacode-core.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+log.workspace = true
+base64 = "0.22"
+dunce = "1"
+futures = "0.3"
+jiff = "1"
+open = "5"
+path-clean = "1"
+url = "2"
+tokio-tungstenite = { version = "0.30", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[package.metadata.notes]
+security = "The standalone server binds 127.0.0.1 only and requires a per-run token in the URL path."
