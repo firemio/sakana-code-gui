@@ -8,6 +8,7 @@
 
 mod actor;
 mod fork;
+mod snapshot;
 
 pub use actor::{SessionHandle, SessionInfo, SessionStatus};
 

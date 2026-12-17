@@ -24,6 +24,8 @@ use crate::config::{self, ResolvedConfig, SessionConfig};
 use crate::error::{codes, RpcError};
 use crate::protocol::{methods, Notification};
 
+use super::snapshot;
+
 /// What an open conversation is doing.
 ///
 /// There is no "starting": a conversation that exists is live, so it is
@@ -266,7 +268,7 @@ impl Actor {
                     self.shutdown().await;
                     break;
                 }
-                Step::Event(Some(event)) => self.on_event(event),
+                Step::Event(Some(event)) => self.on_event(event).await,
                 // The session ended on its own.
                 Step::Event(None) => break,
             }
@@ -302,7 +304,7 @@ impl Actor {
         self.emit(methods::SESSIONS_CHANGED, Value::Null);
     }
 
-    fn on_event(&mut self, event: Event) {
+    async fn on_event(&mut self, event: Event) {
         match &event.msg {
             EventMsg::TurnStarted => {
                 self.in_flight.insert(event.id.clone());
@@ -319,10 +321,12 @@ impl Actor {
         } else {
             SessionStatus::Running
         });
-        self.emit(
-            methods::SESSION_EVENT,
-            json!({ "session_id": self.session_id, "event": event }),
-        );
+        let mut params = json!({ "session_id": self.session_id, "event": event });
+        // What a write is about to replace, read while it is still there.
+        if let Some(before) = snapshot::before_write(&event, &self.shared.info().project).await {
+            params["before"] = before;
+        }
+        self.emit(methods::SESSION_EVENT, params);
     }
 
     async fn on_ctl(&mut self, ctl: Ctl) {

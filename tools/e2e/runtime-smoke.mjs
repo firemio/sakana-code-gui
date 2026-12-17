@@ -8,7 +8,7 @@
 // throwaway SAKANA_HOME, so nothing touches the user's real sessions or keys.
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -19,7 +19,8 @@ if (!existsSync(binary)) {
   process.exit(1);
 }
 
-const MOCK_PORT = 4317;
+// Not 4317, the port the README gives a development session.
+const MOCK_PORT = 4399;
 const tempHome = mkdtempSync(join(tmpdir(), "sakana-gui-smoke-home-"));
 const project = mkdtempSync(join(tmpdir(), "sakana-gui-smoke-project-"));
 
@@ -134,11 +135,11 @@ async function main() {
 
   const opened = await call("session.open", { project, config: {} });
   const sessionId = opened.info.id;
-  // The actor task settles the status right after the spawn returns.
-  assert(["starting", "idle"].includes(opened.info.status), `a fresh session is not running (${opened.info.status})`);
-  await until(
-    () => notifications.some((n) => n.method === "session.status" && n.params.session_id === sessionId && n.params.status === "idle"),
-    "the session to settle to idle",
+  // Idle from the first moment: a status is announced only when it changes.
+  assert(opened.info.status === "idle", `a fresh session is not running (${opened.info.status})`);
+  assert(
+    !notifications.some((n) => n.method === "session.status" && n.params.session_id === sessionId),
+    "a fresh session announces no status",
   );
   assert(opened.info.config.model === "fugu-max", "the session runs on the default model");
   assert(opened.history.length === 0, "a fresh session has no history");
@@ -181,6 +182,30 @@ async function main() {
   assert(final.msg.text === "Done.", `the reply after the tool result (${final.msg.text})`);
   const running = notifications.slice(mark).find((n) => n.method === "session.status" && n.params.status === "running");
   assert(running, "the session was reported running");
+
+  // ---- A write over an existing file, with what it replaced read in time
+  writeFileSync(join(project, "note.txt"), "the first line\nthe second line\n");
+  await fetch(`http://127.0.0.1:${MOCK_PORT}/__scenario`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      script: [{ kind: "tool_call", name: "write_file", arguments: { path: "note.txt", content: "the first line\nTHE SECOND LINE\n" } }],
+    }),
+  });
+  mark = notifyCount();
+  await call("session.submit", { session_id: sessionId, text: "shout the second line" });
+  await until(
+    () => eventsFor(sessionId, mark).some((e) => e.msg.type === "turn_complete"),
+    "the writing turn to complete",
+  );
+  const begins = notifications
+    .slice(mark)
+    .filter((n) => n.method === "session.event" && n.params.event.msg.type === "tool_call_begin")
+    .map((n) => ({ tool: n.params.event.msg.tool, before: n.params.before }));
+  assert(begins.length === 1 && begins[0].tool === "write_file", `the turn's one call is the write (${JSON.stringify(begins)})`);
+  assert(begins[0].before?.existed === true, `the write carries what it replaced (${JSON.stringify(begins[0].before)})`);
+  assert(begins[0].before.content === "the first line\nthe second line\n", "and that is the file as it was");
+  assert(readFileSync(join(project, "note.txt"), "utf8") === "the first line\nTHE SECOND LINE\n", "the write then happened");
 
   // ---- Reasoning, a web search, streamed markdown
   await fetch(`http://127.0.0.1:${MOCK_PORT}/__scenario`, {
@@ -227,7 +252,7 @@ async function main() {
   // ---- Listing, rename, replay, fork
   const listed = await call("session.list", { project });
   assert(listed.length === 1 && listed[0].id === sessionId, `one session listed (${JSON.stringify(listed)})`);
-  assert(listed[0].turns === 3, `three turns counted (${listed[0].turns})`);
+  assert(listed[0].turns === 4, `four turns counted (${listed[0].turns})`);
   assert(listed[0].active && listed[0].title.startsWith("run echo"), `listed with its title (${JSON.stringify(listed[0])})`);
 
   await call("session.rename", { session_id: sessionId, name: "smoke test" });

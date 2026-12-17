@@ -55,7 +55,7 @@ fn roots(settings: &Settings) -> Vec<PathBuf> {
         .into_iter()
         .map(|project| PathBuf::from(project.path))
         .chain(settings::scratch_workspace().ok())
-        .filter_map(|root| dunce::canonicalize(&root).ok())
+        .filter_map(|root| paths::normalize(&root).ok())
         .collect()
 }
 
@@ -81,10 +81,13 @@ pub fn list_dir(path: &Path, settings: &Settings) -> Result<Vec<DirEntry>, RpcEr
     if !path.is_dir() {
         return Err(RpcError::invalid_path(path.display(), "not a directory"));
     }
+    // The object database is noise in a tree of source files, and so are the
+    // transcripts the core keeps in a project's `.sakana`.
+    let transcripts_here = path.file_name() == Some(std::ffi::OsStr::new(".sakana"));
     let mut entries: Vec<DirEntry> = std::fs::read_dir(&path)?
         .flatten()
-        // The object database is noise in a tree of source files.
         .filter(|entry| entry.file_name() != ".git")
+        .filter(|entry| !(transcripts_here && entry.file_name() == "sessions"))
         .filter_map(|entry| {
             let meta = entry.metadata().ok()?;
             Some(DirEntry {

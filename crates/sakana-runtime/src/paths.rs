@@ -4,6 +4,32 @@ use std::path::{Path, PathBuf};
 
 use crate::error::RpcError;
 
+/// How long to wait out another program's hold on a file, and between tries.
+const HOLD_LIMIT: std::time::Duration = std::time::Duration::from_millis(600);
+const HOLD_PAUSE: std::time::Duration = std::time::Duration::from_millis(25);
+
+/// `attempt` again and again while only another program's momentary hold
+/// stands in the way — an antivirus going over what was just written, an
+/// indexer — for about half a second in all. Anything else, success or
+/// failure, returns at once.
+pub fn patiently<T>(mut attempt: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let started = std::time::Instant::now();
+    loop {
+        match attempt() {
+            Err(error) if held(&error) && started.elapsed() < HOLD_LIMIT => {
+                std::thread::sleep(HOLD_PAUSE)
+            }
+            other => return other,
+        }
+    }
+}
+
+/// Whether the OS says another program holds the file without sharing:
+/// Windows' `ERROR_SHARING_VIOLATION` and `ERROR_LOCK_VIOLATION`.
+fn held(error: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33))
+}
+
 /// Resolve an existing path to its absolute canonical form.
 ///
 /// Canonical, so one directory reached by different spellings (a symlink, a
@@ -11,7 +37,8 @@ use crate::error::RpcError;
 /// rows by the canonical path. Without Windows' `\\?\` verbatim prefix, which
 /// shells and some tools reject.
 pub fn normalize(path: &Path) -> Result<PathBuf, RpcError> {
-    dunce::canonicalize(path).map_err(|error| RpcError::invalid_path(path.display(), error))
+    patiently(|| dunce::canonicalize(path))
+        .map_err(|error| RpcError::invalid_path(path.display(), error))
 }
 
 /// A path as the user spells it: Windows' `\\?\` verbatim prefix removed,
@@ -55,5 +82,32 @@ mod tests {
         // A path without the prefix is returned as it is.
         let already = Path::new(if cfg!(windows) { r"C:\work" } else { "/work" });
         assert_eq!(plain(already), already);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn normalize_waits_out_a_momentary_hold() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("fresh.txt");
+        std::fs::write(&file, "just written").unwrap();
+        // Held without sharing, the way a scanner holds a file for a moment.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)
+            .unwrap();
+        let waiter = {
+            let file = file.clone();
+            std::thread::spawn(move || normalize(&file))
+        };
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        drop(held);
+        assert_eq!(
+            waiter.join().unwrap().unwrap(),
+            dunce::canonicalize(&file).unwrap()
+        );
+        // A path that is not there is still refused at once.
+        assert!(normalize(&dir.path().join("absent.txt")).is_err());
     }
 }
