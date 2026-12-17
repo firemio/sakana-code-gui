@@ -119,3 +119,25 @@ export async function openExternal(url: string): Promise<void> {
 
 /** Whether a dialog can be opened without a prompt. */
 export const hasNativeDialogs = inTauri();
+
+/** A system notification, where the shell can show one. */
+export async function notify(title: string, body?: string): Promise<void> {
+  if (!inTauri()) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("notify", { title, body: body || null }).catch(() => undefined);
+}
+
+/** The words of the confirmation the shell shows before quitting on a running turn. */
+export interface QuitPrompt {
+  title: string;
+  body: string;
+  confirm: string;
+  cancel: string;
+}
+
+/** Tell the shell what the quit confirmation says, in the UI's language. */
+export async function setQuitPrompt(prompt: QuitPrompt): Promise<void> {
+  if (!inTauri()) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("set_quit_prompt", { prompt }).catch(() => undefined);
+}

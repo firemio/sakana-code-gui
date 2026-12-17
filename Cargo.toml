@@ -1,13 +1,14 @@
 [workspace]
 resolver = "2"
-members = ["crates/sakana-runtime"]
+members = ["crates/sakana-runtime", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-repository = "https://github.com/firenio/sakana-code-gui"
-rust-version = "1.85"
+repository = "https://github.com/firemio/sakana-code-gui"
+# sakanacode-core 0.2.1 needs the std of 1.100 or later.
+rust-version = "1.100"
 
 [workspace.dependencies]
 sakanacode-core = "0.2.1"
