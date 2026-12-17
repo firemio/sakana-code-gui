@@ -45,6 +45,7 @@ pub mod rpc;
 pub mod sessions;
 pub mod settings;
 pub mod system;
+pub mod trust;
 #[cfg(feature = "standalone")]
 pub mod ws;
 

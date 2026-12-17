@@ -36,6 +36,7 @@ futures = "0.3"
 jiff = "1"
 open = "5"
 path-clean = "1"
+sha2 = "0.10"
 url = "2"
 tokio-tungstenite = { version = "0.30", optional = true }
 
@@ -43,6 +44,7 @@ tokio-tungstenite = { version = "0.30", optional = true }
 libc = "0.2"
 
 [dev-dependencies]
+glob = "0.3"
 tempfile = "3"
 
 [package.metadata.notes]

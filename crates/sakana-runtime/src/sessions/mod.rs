@@ -152,7 +152,7 @@ impl Sessions {
                     name: row.name,
                     name_is_manual: row.name_is_manual,
                     id: row.id,
-                    project: row.project.display().to_string(),
+                    project: paths::plain(&row.project).display().to_string(),
                     model: row.model,
                     reasoning_effort: row.reasoning_effort,
                     turns: row.turns,
@@ -179,6 +179,9 @@ impl Sessions {
         if !project.is_dir() {
             return Err(paths::not_a_directory(&project));
         }
+        // Before anything is built: a refused project leaves nothing behind.
+        crate::trust::ensure_trusted(&project)
+            .map_err(|error| self.describe_open_error(error, &project))?;
         if let Some(id) = session_id {
             if let Some(handle) = self.get(id) {
                 return Ok(Opened {
