@@ -158,8 +158,23 @@ pub fn run() {
     }
     let log = sakana_runtime::logging::init();
 
-    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
-    let mut builder = tauri::Builder::default()
+    // Before there is a window to ask. The webview may call a command the
+    // moment it loads, which can be sooner than `setup` runs; a state that
+    // is not managed yet turns the first call away. `Runtime::new` needs a
+    // tokio runtime, and gets the one Tauri will run the commands on.
+    let runtime = tauri::async_runtime::block_on(Runtime::new(log));
+    log::info!(
+        "sakana-code-gui {VERSION} started (sakanacode-core {CORE_VERSION}, {})",
+        std::env::consts::OS
+    );
+
+    let builder = tauri::Builder::default()
+        .manage(Shell {
+            runtime,
+            subscriptions: Mutex::new(Vec::new()),
+        })
+        .manage(Mutex::new(QuitPrompt::default()))
+        .manage(QuitApproved::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -170,31 +185,6 @@ pub fn run() {
             notify,
             set_quit_prompt
         ])
-        .setup(move |app| {
-            // The runtime must be created inside a tokio runtime, and the
-            // shell's threads belong to Tauri: create it on Tauri's pool and
-            // wait for it.
-            let runtime = tauri::async_runtime::block_on(Runtime::new(log));
-            app.manage(Shell {
-                runtime,
-                subscriptions: Mutex::new(Vec::new()),
-            });
-            app.manage(Mutex::new(QuitPrompt::default()));
-            app.manage(QuitApproved::default());
-            if let Some(window) = app.webview_windows().get("main") {
-                #[cfg(not(target_os = "macos"))]
-                // No menu bar on Windows and Linux: the webview has the
-                // editing shortcuts built in, and the bar is only in the way.
-                let _ = window.remove_menu();
-                #[cfg(target_os = "macos")]
-                let _ = &window;
-            }
-            log::info!(
-                "sakana-code-gui {VERSION} started (sakanacode-core {CORE_VERSION}, {})",
-                std::env::consts::OS
-            );
-            Ok(())
-        })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let approved = window.state::<QuitApproved>().0.load(Ordering::SeqCst);
@@ -206,12 +196,20 @@ pub fn run() {
             }
         });
 
+    #[cfg(not(target_os = "macos"))]
+    // No menu bar on Windows and Linux: the webview has the editing
+    // shortcuts built in, and the bar is only in the way.
+    let builder = builder.setup(|app| {
+        if let Some(window) = app.webview_windows().get("main") {
+            let _ = window.remove_menu();
+        }
+        Ok(())
+    });
+
     #[cfg(target_os = "macos")]
-    {
-        // The standard menu, which is where macOS keeps copy, paste, and
-        // the Quit item.
-        builder = builder.menu(|handle| Ok(tauri::menu::Menu::default(handle)?));
-    }
+    // The standard menu, which is where macOS keeps copy, paste, and the
+    // Quit item.
+    let builder = builder.menu(|handle| Ok(tauri::menu::Menu::default(handle)?));
 
     let app = builder
         .build(tauri::generate_context!())
