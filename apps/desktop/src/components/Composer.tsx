@@ -121,6 +121,26 @@ export function Composer() {
   const scratch = active?.kind === "draft" && active.project === scratchPath;
   const { ref: textarea, mirror } = useAutosize(draft, scratch ? t("composer.placeholderChat") : t("composer.placeholder"));
 
+  // A message that did not leave (the project was not trusted) comes back
+  // where it was written.
+  const attach = async (paths: string[]) => {
+    const store = useApp.getState();
+    const previewed = await Promise.all(paths.map((path) => store.previewAttachment(path)));
+    setAttachments((current) => [...current, ...previewed.filter((a): a is AttachmentPreview => a !== null)]);
+  };
+  useEffect(
+    () =>
+      useApp.subscribe((state, previous) => {
+        if (!state.unsent || state.unsent === previous.unsent) return;
+        const unsent = state.takeUnsent();
+        if (!unsent) return;
+        setDraft((current) => current || unsent.text);
+        if (unsent.attachments?.length) void attach(unsent.attachments);
+        textarea.current?.focus();
+      }),
+    [],
+  );
+
   const commands = useMemo<SlashCommand[]>(() => {
     const store = useApp.getState();
     const id = active?.kind === "session" ? active.id : undefined;
@@ -181,7 +201,9 @@ export function Composer() {
     }
     setSending(true);
     try {
-      await send({ text, attachments: attachments.map((a) => a.path ?? "").filter(Boolean), steer });
+      // What did not leave stays in the box.
+      const left = await send({ text, attachments: attachments.map((a) => a.path ?? "").filter(Boolean), steer });
+      if (!left) return;
       setDraft("");
       setAttachments([]);
       historyAt.current = -1;
@@ -259,12 +281,6 @@ export function Composer() {
         setDraft(historyDraft.current);
       } else setDraft(history[historyAt.current] ?? "");
     }
-  };
-
-  const attach = async (paths: string[]) => {
-    const store = useApp.getState();
-    const previewed = await Promise.all(paths.map((path) => store.previewAttachment(path)));
-    setAttachments((current) => [...current, ...previewed.filter((a): a is AttachmentPreview => a !== null)]);
   };
 
   // In a browser a drop carries File objects without paths, which the

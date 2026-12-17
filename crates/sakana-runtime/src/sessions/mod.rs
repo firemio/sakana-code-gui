@@ -226,7 +226,8 @@ impl Sessions {
         let info = SessionInfo {
             transcript_path: convo.transcript_path().display().to_string(),
             ext_cmds: actor::ext_cmds(&convo),
-            status: SessionStatus::Starting,
+            // Live from here: idle until something is submitted.
+            status: SessionStatus::Idle,
             id: id.clone(),
             project: project.display().to_string(),
             config: resolved,

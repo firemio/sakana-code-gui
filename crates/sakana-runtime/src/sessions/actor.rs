@@ -25,11 +25,13 @@ use crate::error::{codes, RpcError};
 use crate::protocol::{methods, Notification};
 
 /// What an open conversation is doing.
+///
+/// There is no "starting": a conversation that exists is live, so it is
+/// idle from the first moment — and the status a frontend receives with an
+/// open session is already the truth, whatever raced it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionStatus {
-    /// Spawned; no event has arrived yet.
-    Starting,
     /// No turn in flight.
     Idle,
     /// A turn, a compaction, or a module's continuation is in flight.
@@ -241,7 +243,6 @@ struct Actor {
 
 impl Actor {
     async fn run(mut self) {
-        self.set_status(SessionStatus::Idle);
         while let Some(convo) = self.convo.as_mut() {
             // Two sources, one owner. The borrows end with this statement,
             // so the handlers below may take the conversation again.

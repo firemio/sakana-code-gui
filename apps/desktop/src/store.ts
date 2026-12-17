@@ -30,7 +30,7 @@ import {
   patchSession,
 } from "@sakana-gui/protocol";
 import { detectLang, setLang, t, type Lang } from "./i18n";
-import { createTransport, openExternal } from "./platform";
+import { createTransport, notify, openExternal, setQuitPrompt } from "./platform";
 
 /** What the core needs before a manual compaction is worth asking for. */
 const MIN_COMPACT_TOKENS = 1024;
@@ -122,7 +122,25 @@ export interface TrustRequest {
   project: string;
   signature: string;
   promptFiles: string[];
+  /** Opens what was being opened, now that the project is trusted. */
   retry: () => void;
+  /** The user declined: whatever waited on the open is given back. */
+  onDeclined?: () => void;
+}
+
+/** What to do around opening a session. */
+export interface OpenHooks {
+  onOpened?: (id: string) => void;
+  /** Runs once the project is trusted and the session is open, when trust was asked. */
+  afterTrust?: () => void;
+  /** Runs when the user declined to trust the project. */
+  onTrustDeclined?: () => void;
+}
+
+/** A message that did not leave, put back in the composer. */
+export interface Unsent {
+  text: string;
+  attachments?: string[];
 }
 
 export interface ConfirmRequest {
@@ -181,6 +199,8 @@ interface State {
   login: LoginState | null;
   /** An image shown at full size over everything else. */
   zoom: { source: string; alt: string } | null;
+  /** A message that did not leave, for the composer to take back. */
+  unsent: Unsent | null;
   /** Prompts sent this run, newest last, for the composer's ↑ / ↓. */
   promptHistory: string[];
 
@@ -195,7 +215,7 @@ interface State {
   startDraft: (project: string) => void;
   newChat: () => void;
   openProject: (path: string) => Promise<void>;
-  openSession: (project: string, sessionId?: string, config?: SessionConfig, onOpened?: (id: string) => void) => Promise<string | null>;
+  openSession: (project: string, sessionId?: string, config?: SessionConfig, hooks?: OpenHooks) => Promise<string | null>;
   /** Make `id` the active session, opening it if needed. `record` leaves the navigation history alone. */
   showSession: (id: string, record?: boolean) => Promise<void>;
   closeSession: (id: string) => Promise<void>;
@@ -205,7 +225,8 @@ interface State {
   navigateForward: () => void;
   stepSession: (delta: 1 | -1) => void;
 
-  send: (request: SendRequest) => Promise<void>;
+  /** Submit a message. Resolves with whether it left (or waits only on a trust decision). */
+  send: (request: SendRequest) => Promise<boolean>;
   interrupt: (id?: string) => Promise<void>;
   compact: (id?: string) => Promise<void>;
   setSteering: (id: string, clientMessageId: string, steer: boolean) => Promise<void>;
@@ -235,6 +256,7 @@ interface State {
   setPaletteOpen: (open: boolean) => void;
   setShortcutsOpen: (open: boolean) => void;
   setZoom: (zoom: { source: string; alt: string } | null) => void;
+  takeUnsent: () => Unsent | null;
   resolveTrust: (accept: boolean) => void;
   resolveConfirm: (accept: boolean) => void;
 }
@@ -386,6 +408,10 @@ export const useApp = create<State>((set, get) => {
     if (options?.timeoutMs !== 0) {
       setTimeout(() => get().dismissToast(id), options?.timeoutMs ?? 6000);
     }
+    // News for a session on another screen reaches the desktop too, when the
+    // window is not what the user is looking at.
+    const aside = typeof document !== "undefined" && (document.hidden || !document.hasFocus());
+    if (toast.kind !== "info" && aside) void notify(toast.title, toast.body);
   };
 
   /** Show session `id`; when `record`, add it to the history unless it is already shown. */
@@ -439,6 +465,7 @@ export const useApp = create<State>((set, get) => {
     confirm: null,
     login: null,
     zoom: null,
+    unsent: null,
     promptHistory: [],
 
     connect: (client, status) => {
@@ -491,6 +518,12 @@ export const useApp = create<State>((set, get) => {
       set({ appInfo, auth, projects: projects ?? [], settings, system });
       applyTheme(settings.theme);
       setLang(settings.language);
+      void setQuitPrompt({
+        title: t("quit.title"),
+        body: t("quit.body"),
+        confirm: t("quit.confirm"),
+        cancel: t("quit.cancel"),
+      });
       await get().refreshEntries();
       if (auth?.signed_in) await get().refreshModels();
       // The first screen is a fresh chat, as on any other launch.
@@ -560,13 +593,13 @@ export const useApp = create<State>((set, get) => {
       }
     },
 
-    openSession: async (project, sessionId, config, onOpened) => {
+    openSession: async (project, sessionId, config, hooks = {}) => {
       const { client } = get();
       if (!client) return null;
       const existing = sessionId ? get().sessions[sessionId] : null;
       if (existing && existing.status !== "closed") {
         goTo(sessionId as string, true);
-        onOpened?.(sessionId as string);
+        hooks.onOpened?.(sessionId as string);
         return sessionId ?? null;
       }
       try {
@@ -580,7 +613,7 @@ export const useApp = create<State>((set, get) => {
           const mode = opened.info.config.permission_mode;
           void get().setSettings({ lastMode: mode, modeByProject: { ...settings.modeByProject, [project]: mode } });
         }
-        onOpened?.(opened.info.id);
+        hooks.onOpened?.(opened.info.id);
         return opened.info.id;
       } catch (error) {
         if (RpcCallError.is(error, "session.not_trusted")) {
@@ -590,7 +623,12 @@ export const useApp = create<State>((set, get) => {
               project: String(data.project ?? project),
               signature: String(data.signature ?? ""),
               promptFiles: Array.isArray(data.prompt_files) ? (data.prompt_files as string[]) : [],
-              retry: () => void get().openSession(project, sessionId, config, onOpened),
+              retry: () => {
+                void get().openSession(project, sessionId, config, hooks).then((id) => {
+                  if (id) hooks.afterTrust?.();
+                });
+              },
+              onDeclined: hooks.onTrustDeclined,
             },
           });
           return null;
@@ -659,14 +697,20 @@ export const useApp = create<State>((set, get) => {
 
     send: async (request) => {
       const { client } = get();
-      if (!client) return;
+      if (!client) return false;
       const text = request.text.trim();
-      if (!text && !request.attachments?.length) return;
+      if (!text && !request.attachments?.length) return false;
       const target = targetOf(get());
       let id = target.id;
       if (!id) {
-        const opened = await get().openSession(target.project, undefined, target.config);
-        if (!opened) return;
+        // The project may have to be trusted first: then the message waits
+        // for the answer, and comes back if the answer is no.
+        const opened = await get().openSession(target.project, undefined, target.config, {
+          afterTrust: () => void get().send(request),
+          onTrustDeclined: () => set({ unsent: { text, attachments: request.attachments } }),
+        });
+        // Waiting on the trust dialog counts as sent: it goes on from there.
+        if (!opened) return get().trust !== null;
         id = opened;
       }
       const clientMessageId = newMessageId();
@@ -712,7 +756,9 @@ export const useApp = create<State>((set, get) => {
           };
         });
         report(error, t("toast.sendFailed"));
+        return false;
       }
+      return true;
     },
 
     interrupt: async (id) => {
@@ -964,11 +1010,20 @@ export const useApp = create<State>((set, get) => {
     setPaletteOpen: (open) => set({ paletteOpen: open }),
     setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
     setZoom: (zoom) => set({ zoom }),
+    takeUnsent: () => {
+      const unsent = get().unsent;
+      if (unsent) set({ unsent: null });
+      return unsent;
+    },
 
     resolveTrust: (accept) => {
       const trust = get().trust;
       set({ trust: null });
-      if (!trust || !accept) return;
+      if (!trust) return;
+      if (!accept) {
+        trust.onDeclined?.();
+        return;
+      }
       const { client } = get();
       if (!client) return;
       void (async () => {

@@ -35,7 +35,7 @@ export interface ResolvedConfig {
 }
 
 /** What an open conversation is doing. */
-export type SessionStatus = "starting" | "idle" | "running";
+export type SessionStatus = "idle" | "running";
 
 /** An extra slash command a middleware module offers. */
 export interface ExtCmd {

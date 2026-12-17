@@ -254,6 +254,12 @@ const en = {
   "confirm.cancel": "Cancel",
   "confirm.ok": "OK",
 
+  // Quitting
+  "quit.title": "Quit Sakana Code?",
+  "quit.body": "A turn is still running. Quitting stops it; the session keeps what it has written so far.",
+  "quit.confirm": "Quit",
+  "quit.cancel": "Cancel",
+
   // Toasts
   "toast.done": "Finished",
   "toast.doneBody": "{title} · {duration}",
@@ -587,6 +593,11 @@ const ja: Record<Key, string> = {
   "confirm.delete.ok": "削除",
   "confirm.cancel": "キャンセル",
   "confirm.ok": "OK",
+
+  "quit.title": "Sakana Code を終了しますか？",
+  "quit.body": "ターンが実行中です。終了すると停止します。セッションにはここまでの内容が残ります。",
+  "quit.confirm": "終了",
+  "quit.cancel": "キャンセル",
 
   "toast.done": "完了",
   "toast.doneBody": "{title} · {duration}",
