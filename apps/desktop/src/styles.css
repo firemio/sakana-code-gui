@@ -1,0 +1,503 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Palette: warm neutrals around Sakana's red, in a light and a dark set. */
+:root {
+  color-scheme: light;
+  --bg: #faf9f5;
+  --bg-raised: #ffffff;
+  --bg-sidebar: #f1efe8;
+  --bg-inset: #f4f2ec;
+  --bg-hover: #ebe8df;
+  --bg-active: #e1ddd1;
+  --border: #e5e1d6;
+  --border-strong: #cfc9ba;
+  --fg: #20201d;
+  --fg-muted: #5f5b52;
+  --fg-faint: #8d887c;
+  --accent: #d6402f;
+  --accent-hover: #c13625;
+  --accent-soft: #fbe9e6;
+  --on-accent: #ffffff;
+  --user-bubble: #ebe7dc;
+  --code-bg: #f4f2ec;
+  --danger: #bf3527;
+  --danger-soft: #fdecea;
+  --success: #2a7a49;
+  --success-soft: #e6f4eb;
+  --warning: #8f6400;
+  --warning-soft: #fff3d1;
+  --add-bg: #e3f4e8;
+  --add-fg: #1a7a3c;
+  --del-bg: #fde8e6;
+  --del-fg: #b32b21;
+  --hunk-bg: #edf2f8;
+  --hunk-fg: #4d6377;
+  --shadow:
+    0 1px 2px rgb(28 25 18 / 0.06),
+    0 6px 20px rgb(28 25 18 / 0.07);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: #262521;
+  --bg-raised: #2c2b26;
+  --bg-sidebar: #1e1d19;
+  --bg-inset: #1f1e1a;
+  --bg-hover: #33322c;
+  --bg-active: #3b3a33;
+  --border: #3a3831;
+  --border-strong: #4d4a41;
+  --fg: #ecebe5;
+  --fg-muted: #aaa69b;
+  --fg-faint: #7b776c;
+  --accent: #ff5f52;
+  --accent-hover: #ff7468;
+  --accent-soft: #3a201c;
+  --on-accent: #1b0a07;
+  --user-bubble: #34322b;
+  --code-bg: #1c1b17;
+  --danger: #ff7b6f;
+  --danger-soft: #3a1f1b;
+  --success: #5bd38a;
+  --success-soft: #16301f;
+  --warning: #e3b341;
+  --warning-soft: #33290f;
+  --add-bg: #13261a;
+  --add-fg: #5bd38a;
+  --del-bg: #33171a;
+  --del-fg: #ff8378;
+  --hunk-bg: #1c2530;
+  --hunk-fg: #8aa6c0;
+  --shadow:
+    0 1px 2px rgb(0 0 0 / 0.3),
+    0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+@theme inline {
+  --font-sans:
+    "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Hiragino Kaku Gothic ProN",
+    "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+  --font-mono:
+    "Cascadia Code", "Cascadia Mono", "JetBrains Mono", "SF Mono", ui-monospace, Consolas, "Liberation Mono",
+    Menlo, monospace;
+  --color-bg: var(--bg);
+  --color-raised: var(--bg-raised);
+  --color-sidebar: var(--bg-sidebar);
+  --color-inset: var(--bg-inset);
+  --color-hover: var(--bg-hover);
+  --color-active: var(--bg-active);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--fg-muted);
+  --color-faint: var(--fg-faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-bubble: var(--user-bubble);
+  --color-code: var(--code-bg);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-add-bg: var(--add-bg);
+  --color-add-fg: var(--add-fg);
+  --color-del-bg: var(--del-bg);
+  --color-del-fg: var(--del-fg);
+  --color-hunk-bg: var(--hunk-bg);
+  --color-hunk-fg: var(--hunk-fg);
+  --shadow-panel: var(--shadow);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+button {
+  cursor: default;
+}
+
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a,
+select,
+input[type="checkbox"] {
+  cursor: pointer;
+}
+
+/* A keyboard focus that is visible but never paints on mouse clicks. */
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+/* Long transcripts: let the browser skip what is off screen. */
+.block {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 80px;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.fade-up {
+  animation: fade-up 160ms ease-out;
+}
+
+@keyframes pulse-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+.thinking-dot {
+  animation: pulse-dot 1.2s infinite ease-in-out;
+}
+
+.thinking-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.thinking-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* ── Markdown ─────────────────────────────────────────────────────────── */
+
+.markdown {
+  font-size: 14.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown p {
+  margin: 0.55em 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1.1em 0 0.45em;
+  letter-spacing: -0.01em;
+}
+
+.markdown h1 {
+  font-size: 1.35em;
+}
+
+.markdown h2 {
+  font-size: 1.18em;
+}
+
+.markdown h3 {
+  font-size: 1.05em;
+}
+
+.markdown ul,
+.markdown ol {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+
+.markdown ul {
+  list-style: disc;
+}
+
+.markdown ol {
+  list-style: decimal;
+}
+
+.markdown li {
+  margin: 0.2em 0;
+}
+
+.markdown li > p {
+  margin: 0.2em 0;
+}
+
+.markdown li::marker {
+  color: var(--fg-faint);
+}
+
+.markdown blockquote {
+  margin: 0.7em 0;
+  padding: 0.1em 0 0.1em 0.95em;
+  border-left: 3px solid var(--border-strong);
+  color: var(--fg-muted);
+}
+
+.markdown a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  text-underline-offset: 2px;
+}
+
+.markdown a:hover {
+  text-decoration-color: var(--accent);
+}
+
+.markdown code:not(pre code) {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.08em 0.36em;
+}
+
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1.1em 0;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  margin: 0.7em 0;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  font-size: 0.94em;
+}
+
+.markdown th,
+.markdown td {
+  border: 1px solid var(--border);
+  padding: 0.35em 0.7em;
+  text-align: left;
+}
+
+.markdown th {
+  background: var(--bg-inset);
+  font-weight: 600;
+}
+
+.markdown img {
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+/* ── Code blocks (shiki, dual theme) ──────────────────────────────────── */
+
+.codeblock {
+  margin: 0.75em 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  overflow: hidden;
+}
+
+.codeblock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--fg-faint);
+}
+
+.codeblock pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12.8px;
+  line-height: 1.55;
+  background: transparent !important;
+}
+
+.codeblock pre code {
+  font-family: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.codeblock .shiki span {
+  color: var(--shiki-light, inherit);
+  font-style: var(--shiki-light-font-style, inherit);
+  font-weight: var(--shiki-light-font-weight, inherit);
+}
+
+.dark .codeblock .shiki span {
+  color: var(--shiki-dark, inherit);
+  font-style: var(--shiki-dark-font-style, inherit);
+  font-weight: var(--shiki-dark-font-weight, inherit);
+}
+
+/* ── Diffs ────────────────────────────────────────────────────────────── */
+
+.diff {
+  font-family: var(--font-mono);
+  font-size: 12.3px;
+  line-height: 1.5;
+  background: var(--code-bg);
+  border-top: 1px solid var(--border);
+}
+
+.diff-line {
+  display: flex;
+  white-space: pre;
+  min-height: 1.5em;
+}
+
+.diff-gutter {
+  flex: none;
+  width: 2.2em;
+  text-align: center;
+  color: var(--fg-faint);
+  user-select: none;
+  border-right: 1px solid var(--border);
+  margin-right: 0.75em;
+}
+
+.diff-text {
+  padding-right: 1em;
+}
+
+.diff-line.add {
+  background: var(--add-bg);
+}
+
+.diff-line.add > .diff-gutter,
+.diff-line.add > .diff-text {
+  color: var(--add-fg);
+}
+
+.diff-line.remove {
+  background: var(--del-bg);
+}
+
+.diff-line.remove > .diff-gutter,
+.diff-line.remove > .diff-text {
+  color: var(--del-fg);
+}
+
+.diff-line.context {
+  color: var(--fg-muted);
+}
+
+.diff-hunk {
+  color: var(--hunk-fg);
+  background: var(--hunk-bg);
+  padding: 0 1em;
+  user-select: none;
+}
+
+/* ── Text areas ───────────────────────────────────────────────────────── */
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.toast {
+  animation: toast-in 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-up,
+  .toast,
+  .spin,
+  .thinking-dot {
+    animation: none !important;
+  }
+}
