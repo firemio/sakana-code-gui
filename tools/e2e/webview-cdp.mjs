@@ -8,17 +8,20 @@
 //   node tools/e2e/webview-cdp.mjs eval "document.title"
 //   node tools/e2e/webview-cdp.mjs eval "window.__sakana.getState().connection"
 //   node tools/e2e/webview-cdp.mjs shot docs/screenshots/home.png
+//   node tools/e2e/webview-cdp.mjs shot docs/screenshots/home.png --width 1440 --height 900
 //   node tools/e2e/webview-cdp.mjs shot out.png "[role=dialog]"   (one element)
 //
-// An expression may `await`; its value is printed as JSON. `shot` takes a
-// PNG of the page, or of the first element a selector matches.
+// The argument is the body of an async function, so it may `await` and may
+// declare variables; whatever it `return`s is printed as JSON. An expression
+// alone works too. `shot` takes a PNG of the page, or of the first element a
+// selector matches.
 
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { port: { type: "string", default: "9222" }, match: { type: "string", default: "localhost:1420" } },
+  options: { port: { type: "string", default: "9222" }, match: { type: "string", default: "localhost:1420" }, width: { type: "string" }, height: { type: "string" } },
 });
 const [command, argument, selector] = positionals;
 
@@ -61,8 +64,10 @@ const page = await target();
 const cdp = connect(page.webSocketDebuggerUrl);
 
 if (command === "eval") {
+  // A body that returns, or a bare expression.
+  const body = /(^|[^.\w])return\b/.test(argument) ? `{ ${argument} }` : `(${argument})`;
   const reply = await cdp.send("Runtime.evaluate", {
-    expression: `(async () => { ${argument} })()`,
+    expression: `(async () => ${body})()`,
     awaitPromise: true,
     returnByValue: true,
   });
@@ -73,14 +78,23 @@ if (command === "eval") {
   console.log(JSON.stringify(reply.result.result.value, null, 2));
 } else if (command === "shot") {
   let clip;
+  // `--width`/`--height` lay the page out at that size for the picture,
+  // whatever the window is: the capture, not the window, is resized.
+  const sized = values.width && values.height ? { width: Number(values.width), height: Number(values.height), deviceScaleFactor: 0, mobile: false } : null;
+  if (sized) await cdp.send("Emulation.setDeviceMetricsOverride", sized);
   if (selector) {
-    const { result } = await cdp.send("Runtime.evaluate", {
-      expression: `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: devicePixelRatio }; })()`,
+    const { result, exceptionDetails } = await cdp.send("Runtime.evaluate", {
+      expression: `(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && { x: r.x, y: r.y, width: r.width, height: r.height, scale: devicePixelRatio }; })()`,
       returnByValue: true,
     });
-    clip = { ...result.value, scale: result.value.scale ?? 1 };
+    if (exceptionDetails || !result.value) {
+      console.error(`nothing matches ${JSON.stringify(selector)}`);
+      process.exit(1);
+    }
+    clip = result.value;
   }
   const reply = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false, ...(clip ? { clip } : {}) });
+  if (sized) await cdp.send("Emulation.clearDeviceMetricsOverride");
   writeFileSync(argument, Buffer.from(reply.result.data, "base64"));
   console.log(`wrote ${argument}`);
 } else {
