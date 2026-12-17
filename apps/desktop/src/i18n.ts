@@ -156,6 +156,11 @@ const en = {
   "tool.continue": "Continued",
   "tool.other": "Ran",
 
+  // Web searches
+  "search.web": "Web search",
+  "search.open": "Open page",
+  "search.find": "Find in page",
+
   // Blocks
   "block.thinking": "Thinking",
   "block.thought": "Thought for {duration}",
@@ -299,8 +304,8 @@ const en = {
   "files.empty": "Open a project to browse its files.",
   "files.close": "Close",
   "files.binary": "Binary file · {size}",
-  "files.tooLarge": "Showing the first {size} of a larger file.",
-  "files.missing": "This file no longer exists.",
+  "files.tooLarge": "The start of a larger file",
+  "files.unreadable": "Could not read the file",
   "files.loading": "Loading…",
   "image.zoom": "View image at full size",
   "image.close": "Close image",
@@ -500,8 +505,12 @@ const ja: Record<Key, string> = {
   "tool.continue": "処理を継続",
   "tool.other": "実行",
 
+  "search.web": "ウェブ検索",
+  "search.open": "ページを開く",
+  "search.find": "ページ内検索",
+
   "block.thinking": "思考中",
-  "block.thought": "{duration} 間思考",
+  "block.thought": "{duration}間思考",
   "block.steered": "割り込み指示",
   "block.compacted": "{before} → {after} トークンに圧縮",
   "block.interrupted": "中断しました",
@@ -635,8 +644,8 @@ const ja: Record<Key, string> = {
   "files.empty": "プロジェクトを開くとファイルを閲覧できます。",
   "files.close": "閉じる",
   "files.binary": "バイナリファイル · {size}",
-  "files.tooLarge": "大きなファイルの先頭 {size} を表示しています。",
-  "files.missing": "このファイルはもう存在しません。",
+  "files.tooLarge": "大きいため先頭のみ表示",
+  "files.unreadable": "ファイルを読み込めませんでした",
   "files.loading": "読み込み中…",
   "image.zoom": "画像を拡大して表示",
   "image.close": "画像を閉じる",

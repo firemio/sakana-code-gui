@@ -116,36 +116,45 @@ function CopyButton({ text, className = "" }: { text: string; className?: string
 
 export { CopyButton };
 
-/** A fenced block, highlighted once the grammar is ready. */
+/** A fenced block, highlighted once the grammar is ready.
+ *
+ * While a reply is being written the block grows with every frame, so a
+ * long one is highlighted only once it stops growing. */
 const CodeBlock = memo(function CodeBlock({ code, tag }: { code: string; tag: string }) {
   const language = languageOf(tag);
-  const [html, setHtml] = useState<string | null>(null);
+  // Kept with the text it was made from: an older highlight never shows
+  // under newer text.
+  const [made, setMade] = useState<{ code: string; html: string | null } | null>(null);
 
   useEffect(() => {
+    if (!language) return;
     let cancelled = false;
-    setHtml(null);
-    if (language) {
-      void highlighter().then(async (instance) => {
-        const loaded = await ensureLanguage(instance, language);
-        if (cancelled || loaded === null) return;
+    const render = async () => {
+      const instance = await highlighter();
+      const loaded = await ensureLanguage(instance, language);
+      if (cancelled) return;
+      let html: string | null = null;
+      if (loaded !== null) {
         try {
-          setHtml(
-            instance.codeToHtml(code, {
-              lang: loaded,
-              themes: { light: "github-light", dark: "github-dark" },
-              defaultColor: false,
-            }),
-          );
+          html = instance.codeToHtml(code, {
+            lang: loaded,
+            themes: { light: "github-light", dark: "github-dark" },
+            defaultColor: false,
+          });
         } catch {
-          // Show it plain.
+          // Shown plain.
         }
-      });
-    }
+      }
+      if (!cancelled) setMade({ code, html });
+    };
+    const timer = setTimeout(() => void render(), code.length > 1500 ? 200 : 0);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [code, language]);
 
+  const html = made?.code === code ? made.html : null;
   return (
     <div className="codeblock">
       <div className="codeblock-header">
@@ -257,7 +266,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   );
 });
 
-/** Highlight whole-file text for the viewer, with line numbers kept off (the viewer adds its own). */
+/** Highlight whole-file text for the viewer, with line numbers left to the stylesheet (`.lined`). */
 export async function highlightCode(code: string, tag: string): Promise<string | null> {
   const language = languageOf(tag);
   if (!language) return null;
@@ -273,6 +282,18 @@ export async function highlightCode(code: string, tag: string): Promise<string |
   } catch {
     return null;
   }
+}
+
+/** Text with no grammar to highlight by: one `line` span per line, as shiki emits. */
+function plainHtml(code: string): string {
+  const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<pre class="shiki"><code>${code.split("\n").map((line) => `<span class="line">${escape(line)}</span>`).join("\n")}</code></pre>`;
+}
+
+/** A whole file for the viewer: highlighted where a grammar is known, plain lines otherwise. */
+export async function highlightText(code: string, path: string): Promise<string> {
+  const language = languageForFile(path);
+  return (language ? await highlightCode(code, language) : null) ?? plainHtml(code);
 }
 
 /** The shiki id a file name's extension suggests. */

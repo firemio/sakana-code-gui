@@ -47,16 +47,18 @@ export function ModePicker({
     <Dropdown
       align="start"
       openSignal={openSignal}
+      className="shrink-0"
       trigger={({ toggle }) => (
         <button
           type="button"
           onClick={toggle}
           title={t("mode.permission")}
-          className={`flex h-7 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium transition-colors hover:bg-hover ${look.className}`}
+          className={`flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[12.5px] font-medium transition-colors hover:bg-hover ${look.className}`}
         >
-          <Icon className="h-3.5 w-3.5" />
-          {look.label}
-          <ChevronDown className="h-3 w-3 opacity-60" />
+          <Icon className="h-3.5 w-3.5 shrink-0" />
+          {/* The word goes first when the toolbar is tight; the shield stays. */}
+          <span className="hidden @[400px]:inline">{look.label}</span>
+          <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
         </button>
       )}
     >
@@ -131,17 +133,18 @@ export function ModelPicker({
     <Dropdown
       align="start"
       openSignal={openSignal}
+      className="min-w-0 max-w-[260px]"
       trigger={({ toggle }) => (
         <button
           type="button"
           onClick={toggle}
           title={t("model.title")}
-          className="flex h-7 max-w-[260px] items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium text-muted transition-colors hover:bg-hover hover:text-fg"
+          className="flex h-7 w-full min-w-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[12.5px] font-medium text-muted transition-colors hover:bg-hover hover:text-fg"
         >
-          <Cpu className="h-3.5 w-3.5" />
+          <Cpu className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">{model}</span>
-          {effort && <span className="text-faint">· {effort}</span>}
-          <ChevronDown className="h-3 w-3 opacity-60" />
+          {effort && <span className="hidden shrink-0 text-faint @xl:inline">· {effort}</span>}
+          <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
         </button>
       )}
     >

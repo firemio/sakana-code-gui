@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, File, FileCode2, Folder, FolderOpen, Image as ImageIcon, X } from "lucide-react";
 import type { DirEntry, FileContent } from "@sakana-gui/protocol";
+import { shownPath } from "@sakana-gui/protocol";
 
 import { formatSize, t } from "../i18n";
 import { useShallow } from "zustand/react/shallow";
 import { useApp } from "../store";
-import { highlightCode, languageForFile } from "./Markdown";
+import { highlightText } from "./Markdown";
 import { IconButton } from "../ui";
 
 export function FilePanel({ project }: { project: string }) {
@@ -74,7 +75,7 @@ export function FilePanel({ project }: { project: string }) {
             })}
           </div>
         </div>
-        <div className="min-h-0 flex-1">{current ? <Viewer path={current} /> : <div className="flex h-full items-center justify-center text-[13px] text-faint">{t("files.empty")}</div>}</div>
+        <div className="min-h-0 flex-1">{current ? <Viewer path={current} project={project} /> : <div className="flex h-full items-center justify-center text-[13px] text-faint">{t("files.empty")}</div>}</div>
       </div>
     </div>
   );
@@ -151,15 +152,16 @@ function Dir({
 }
 
 /** A file's contents: code highlighted, an image shown, the rest described. */
-function Viewer({ path }: { path: string }) {
+function Viewer({ path, project }: { path: string; project: string }) {
   const [content, setContent] = useState<FileContent | null>(null);
   const [html, setHtml] = useState<string | null>(null);
-  const [missing, setMissing] = useState(false);
+  // Why the file could not be read, with the runtime's own words for it.
+  const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     setContent(null);
     setHtml(null);
-    setMissing(false);
+    setFailure(null);
     const client = useApp.getState().client;
     if (!client) return;
     client
@@ -168,27 +170,40 @@ function Viewer({ path }: { path: string }) {
         if (cancelled) return;
         setContent(file);
         // Highlighting is a nicety: if it fails, the text still shows.
-        if (file.text !== null) setHtml(await highlightCode(file.text.replace(/\r\n/g, "\n"), languageForFile(path)).catch(() => null));
+        if (file.text !== null) setHtml(await highlightText(file.text.replace(/\r\n/g, "\n"), path));
       })
-      .catch(() => {
-        if (!cancelled) setMissing(true);
+      .catch((cause: unknown) => {
+        if (!cancelled) setFailure(cause instanceof Error ? cause.message : String(cause));
       });
     return () => {
       cancelled = true;
     };
   }, [path]);
-  if (missing) {
-    return <div className="flex h-full items-center justify-center text-[13px] text-faint">{t("files.missing")}</div>;
+  if (failure) {
+    return (
+      <div className="flex h-full items-center justify-center gap-1 px-6 text-center text-[13px] text-faint">
+        {t("files.unreadable")}
+        <span className="text-muted">({failure})</span>
+      </div>
+    );
   }
   if (!content) {
     return <div className="flex h-full items-center justify-center text-[13px] text-faint">{t("files.loading")}</div>;
   }
+  // Named as the project spells it: the folder quiet, the file itself clear.
+  const shown = shownPath(path, project);
+  const cut = shown.lastIndexOf("/");
+  const dir = cut > 0 ? shown.slice(0, cut) : "";
+  const name = shown.slice(cut + 1);
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-border px-3 py-1 font-mono text-[11.5px] text-faint">
-        <span className="truncate">{path}</span>
-        <span className="shrink-0">{formatSize(content.size)}</span>
-        {content.truncated && <span className="shrink-0 text-warning">{t("files.tooLarge", { size: "" }).trim()}</span>}
+      <div className="flex items-center gap-2 border-b border-border px-3 py-1 font-mono text-[11.5px]" title={path}>
+        <span className="min-w-0 truncate">
+          {dir && <span className="text-faint">{dir}/</span>}
+          <span className="text-muted">{name}</span>
+        </span>
+        <span className="shrink-0 text-faint">{formatSize(content.size)}</span>
+        {content.truncated && <span className="shrink-0 text-warning">{t("files.tooLarge")}</span>}
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {content.data_url ? (
@@ -201,7 +216,8 @@ function Viewer({ path }: { path: string }) {
             {t("files.binary", { size: formatSize(content.size) })}
           </div>
         ) : html ? (
-          <div className="codeblock rounded-none border-0 [&_pre]:p-0" dangerouslySetInnerHTML={{ __html: html }} />
+          // Wrapped to the panel's width: a viewer is for reading, not for wide lines.
+          <div className="codeblock lined rounded-none border-0 [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_pre]:p-0" dangerouslySetInnerHTML={{ __html: html }} />
         ) : (
           <pre className="px-3 py-2 font-mono text-[12.3px] leading-[1.55]">{content.text}</pre>
         )}

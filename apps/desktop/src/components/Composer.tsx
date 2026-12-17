@@ -308,7 +308,8 @@ export function Composer() {
 
   return (
     <div className="shrink-0 px-5 pb-4">
-      <div className="mx-auto w-full max-w-[820px]">
+      {/* A container: the toolbar keeps its labels only while they fit. */}
+      <div className="@container mx-auto w-full max-w-[820px]">
         {session && session.queue.length > 0 && <QueueTray session={session} onSteer={setSteering} />}
         <div
           className="rounded-2xl border border-border bg-raised shadow-panel transition-colors focus-within:border-border-strong"
@@ -400,9 +401,9 @@ export function Composer() {
             <div className="flex-1" />
             {usage && (
               <Tip text={`${t("composer.context")}: ${formatTokens(usage.contextTokens)} / ${formatTokens(usage.contextWindow)} · ${t("composer.compactHint")}`}>
-                <button type="button" onClick={() => void compact()} className="group flex h-7 items-center gap-1.5 rounded-lg px-2 text-[11.5px] text-muted transition-colors hover:bg-hover hover:text-fg">
+                <button type="button" onClick={() => void compact()} className="group flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[11.5px] text-muted transition-colors hover:bg-hover hover:text-fg">
                   <Gauge className="h-3.5 w-3.5" />
-                  <span className="block w-[120px]">
+                  <span className="hidden w-[120px] @[640px]:block">
                     <span className="relative block h-1.5 w-full overflow-hidden rounded-full bg-inset">
                       <span className="absolute inset-y-0 left-0 rounded-full bg-border-strong" style={{ width: `${share * 100}%` }} />
                       <span className="absolute inset-y-0 w-px bg-warning" style={{ left: `${compactAt * 100}%` }} />

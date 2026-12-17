@@ -227,7 +227,7 @@ function PromptFile({ path }: { path: string }) {
       </button>
       {open && (
         <pre className="max-h-48 overflow-auto border-t border-border bg-inset px-3 py-2 font-mono text-[11.5px] leading-relaxed text-muted">
-          {content === undefined ? t("files.loading") : content === null || content.text === null ? t("files.missing") : lines.join("\n")}
+          {content === undefined ? t("files.loading") : content === null || content.text === null ? t("files.unreadable") : lines.join("\n")}
         </pre>
       )}
     </div>
