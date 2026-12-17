@@ -110,6 +110,43 @@ describe("edit previews", () => {
       { type: "add", text: "one" },
       { type: "add", text: "two" },
     ]);
+    // A file the runtime saw being created, too.
+    expect(writePreview("write_file", args({ path: "out.txt", content: "one\n" }), { path: "out.txt", existed: false })?.files[0]).toMatchObject({
+      op: "add",
+    });
+  });
+
+  it("shows a rewritten file by what changed in it", () => {
+    const before = { path: "src/greet.ts", existed: true, content: "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm\nn\no\np\n" };
+    const content = "a\nb\nc\nD\ne\nf\ng\nh\ni\nj\nk\nl\nM\nn\no\nP\nQ\n";
+    const preview = writePreview("write_file", args({ path: "src/greet.ts", content }), before);
+    expect(preview?.files[0]).toMatchObject({ op: "modify", oldPath: "src/greet.ts", newPath: "src/greet.ts", added: 4, removed: 3 });
+    // Two hunks, three lines of context each, placed where the file has them.
+    expect(preview?.files[0]?.hunks.map((hunk) => hunk.header)).toEqual(["@@ -1,7 +1,7 @@\n", "@@ -10,7 +10,8 @@\n"]);
+    expect(preview?.files[0]?.hunks[0]?.lines).toEqual([
+      { type: "context", text: "a" },
+      { type: "context", text: "b" },
+      { type: "context", text: "c" },
+      { type: "remove", text: "d" },
+      { type: "add", text: "D" },
+      { type: "context", text: "e" },
+      { type: "context", text: "f" },
+      { type: "context", text: "g" },
+    ]);
+    expect(preview?.files[0]?.hunks[1]?.lines.slice(-3)).toEqual([
+      { type: "remove", text: "p" },
+      { type: "add", text: "P" },
+      { type: "add", text: "Q" },
+    ]);
+  });
+
+  it("shows nothing for a write that changes nothing, and little else besides", () => {
+    const content = args({ path: "a.txt", content: "same\n" });
+    expect(writePreview("write_file", content, { path: "a.txt", existed: true, content: "same\n" })).toBeNull();
+    // Line endings alone are not a change.
+    expect(writePreview("write_file", content, { path: "a.txt", existed: true, content: "same\r\n" })).toBeNull();
+    // A file too large, or not text: the tool's own output says what happened.
+    expect(writePreview("write_file", content, { path: "a.txt", existed: true })).toBeNull();
   });
 
   it("counts what a diff adds and removes", () => {

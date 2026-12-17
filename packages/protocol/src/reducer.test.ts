@@ -7,6 +7,7 @@ import {
   contextShare,
   createSession,
   type SessionInfo,
+  type SessionEvent,
   type SessionState,
   optimisticSubmit,
   segments,
@@ -85,6 +86,18 @@ describe("a turn", () => {
     expect(s.blocks[0]).toMatchObject({ streaming: true, text: "partial" });
     s = run(s, ev({ type: "agent_message", text: "  " }));
     expect(s.blocks[0]).toMatchObject({ type: "assistant", text: "partial", streaming: false });
+  });
+
+  it("keeps what a write replaced, for its diff", () => {
+    const write: SessionEvent = {
+      ...ev({ type: "tool_call_begin", call_id: "c9", tool: "write_file", args: '{"path":"a","content":"new"}' }),
+      before: { path: "a", existed: true, content: "old" },
+    };
+    const s = run(createSession(info()), ev({ type: "turn_started" }), write);
+    expect(s.blocks).toMatchObject([{ type: "tool", tool: "write_file", before: { path: "a", existed: true, content: "old" } }]);
+    // Any other call has nothing beside it.
+    const read = run(createSession(info()), ev({ type: "turn_started" }), ev({ type: "tool_call_begin", call_id: "c1", tool: "read_file", args: "{}" }));
+    expect(read.blocks[0]).toMatchObject({ type: "tool", before: null });
   });
 
   it("shows reasoning, a search, and text as separate blocks", () => {

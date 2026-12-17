@@ -21,11 +21,13 @@ import {
   RuntimeClient,
   type SessionConfig,
   type SessionEntry,
+  type SessionEvent,
   type SessionInfo,
   type SessionState,
   type SubmitInput,
   type SystemStatus,
   type TransportStatus,
+  type WriteSnapshot,
   optimisticSubmit,
   patchSession,
 } from "@sakana-gui/protocol";
@@ -295,7 +297,7 @@ export const useApp = create<State>((set, get) => {
   };
 
   // ── Notifications ──────────────────────────────────────────────────────
-  const buffers = new Map<string, CoreEvent[]>();
+  const buffers = new Map<string, SessionEvent[]>();
   let flushScheduled = false;
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let entriesRefresh: ReturnType<typeof setTimeout> | undefined;
@@ -326,11 +328,12 @@ export const useApp = create<State>((set, get) => {
   const onNotification = (notification: RpcNotification) => {
     switch (notification.method) {
       case "session.event": {
-        const { session_id, event } = notification.params as { session_id: string; event: CoreEvent };
+        const { session_id, event, before } = notification.params as { session_id: string; event: CoreEvent; before?: WriteSnapshot };
         if (!get().sessions[session_id]) return;
         const buffer = buffers.get(session_id);
-        if (buffer) buffer.push(event);
-        else buffers.set(session_id, [event]);
+        const handed: SessionEvent = before ? { ...event, before } : event;
+        if (buffer) buffer.push(handed);
+        else buffers.set(session_id, [handed]);
         scheduleFlush();
         break;
       }

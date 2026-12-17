@@ -14,8 +14,13 @@
 import type { Attachment, CoreEvent, EventMsg } from "./core";
 import { describeSearch } from "./core";
 import type { HistoryEvent, SessionInfo, SessionStatus } from "./rpc";
+import type { WriteSnapshot } from "./tools";
 
 export type { SessionInfo };
+
+/** A core event as the runtime hands it over: what happened, and — for a
+ * `write_file` call — what it was about to replace. */
+export type SessionEvent = CoreEvent & { before?: WriteSnapshot };
 
 /** What the user sent. */
 export interface UserBlock {
@@ -74,6 +79,9 @@ export interface ToolBlock {
   status: "running" | "done";
   startedAt: number;
   durationMs: number | null;
+  /** For a `write_file`, the file as it was before the call; `null` for any
+   * other call, and for one read back from a transcript. */
+  before: WriteSnapshot | null;
 }
 
 /** A line between the messages: a compaction, a module's continuation. */
@@ -235,7 +243,7 @@ function paramsOf(msg: Extract<EventMsg, { type: "error" }>): Record<string, unk
 
 /** Fold one event into the draft. `replay` marks a transcript read back, where
  * the between-turns lines (an interrupt, a retry) are not worth showing. */
-function reduce(draft: Draft, ev: CoreEvent, replay: boolean, now: number): void {
+function reduce(draft: Draft, ev: SessionEvent, replay: boolean, now: number): void {
   const msg = ev.msg;
   switch (msg.type) {
     case "turn_started":
@@ -323,6 +331,7 @@ function reduce(draft: Draft, ev: CoreEvent, replay: boolean, now: number): void
         status: "running",
         startedAt: replay ? 0 : now,
         durationMs: null,
+        before: ev.before ?? null,
       });
       break;
 
@@ -348,6 +357,7 @@ function reduce(draft: Draft, ev: CoreEvent, replay: boolean, now: number): void
           status: "done",
           startedAt: 0,
           durationMs: null,
+          before: null,
         });
       }
       break;
@@ -529,8 +539,7 @@ function reduce(draft: Draft, ev: CoreEvent, replay: boolean, now: number): void
   }
 }
 
-/** A fresh session state, its transcript replayed from `history`. */
-/** A session that shows nothing yet. */
+/** A session that shows nothing yet, or whose transcript is replayed from `history`. */
 export function createSession(info: SessionInfo, history: HistoryEvent[] = []): SessionState {
   const state: SessionState = {
     id: info.id,
@@ -555,7 +564,7 @@ export function createSession(info: SessionInfo, history: HistoryEvent[] = []): 
 }
 
 /** Fold a batch of live events into a copy of `state`. */
-export function applyEvents(state: SessionState, events: CoreEvent[], now: number = Date.now()): SessionState {
+export function applyEvents(state: SessionState, events: SessionEvent[], now: number = Date.now()): SessionState {
   const draft: Draft = {
     ...state,
     blocks: [...state.blocks],

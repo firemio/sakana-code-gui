@@ -425,6 +425,7 @@ input[type="checkbox"] {
   line-height: 1.5;
   background: var(--code-bg);
   border-top: 1px solid var(--border);
+  overflow-x: auto;
 }
 
 .diff-line {
@@ -433,10 +434,15 @@ input[type="checkbox"] {
   min-height: 1.5em;
 }
 
+/* Two columns for a numbered diff, the line on each side; one for a sign. */
 .diff-gutter {
   flex: none;
-  width: 2.2em;
-  text-align: center;
+  display: grid;
+  justify-content: center;
+  align-content: center;
+  column-gap: 0.6ch;
+  padding: 0 0.7em;
+  text-align: right;
   color: var(--fg-faint);
   user-select: none;
   border-right: 1px solid var(--border);
@@ -445,6 +451,26 @@ input[type="checkbox"] {
 
 .diff-text {
   padding-right: 1em;
+}
+
+/* ── The file viewer's code: numbered lines ───────────────────────────── */
+
+.lined code {
+  counter-reset: line;
+}
+
+.lined .line {
+  counter-increment: line;
+}
+
+.lined .line::before {
+  content: counter(line);
+  display: inline-block;
+  width: 4ch;
+  margin-right: 2ch;
+  text-align: right;
+  color: var(--fg-faint);
+  user-select: none;
 }
 
 .diff-line.add {

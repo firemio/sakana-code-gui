@@ -4,7 +4,7 @@
 // reasoning, its web searches, its tool calls (grouped into runs), and its
 // text — rendered from the reducer's blocks and nothing else.
 
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertCircle,
   ArrowDown,
@@ -26,8 +26,10 @@ import {
   displayText,
   editPreview,
   segments,
+  stripPragmas,
   writePreview,
   type AssistantBlock,
+  type EditPreview,
   type ErrorBlock,
   type NoticeBlock,
   type ReasoningBlock,
@@ -37,7 +39,7 @@ import {
   type UserBlock,
 } from "@sakana-gui/protocol";
 
-import { formatDuration, formatTime, t } from "../i18n";
+import { formatDuration, formatTime, t, type Key } from "../i18n";
 import { CopyButton, joinPath, Markdown } from "./Markdown";
 import { DiffView } from "./DiffView";
 import { Collapse, Spinner } from "../ui";
@@ -156,13 +158,18 @@ const UserMessage = memo(function UserMessage({ block, session }: { block: UserB
 const AssistantMessage = memo(function AssistantMessage({ block }: { block: AssistantBlock }) {
   const text = displayText(block.text);
   return (
-    <div className="min-w-0">
+    <div className="group/answer min-w-0">
       {text ? (
         <Markdown text={text} />
       ) : block.streaming ? (
         <ThinkingDots />
       ) : null}
       {block.streaming && text && <Caret />}
+      {!block.streaming && text && (
+        <div className="mt-1 flex h-6 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/answer:opacity-100">
+          <CopyButton text={stripPragmas(block.text)} />
+        </div>
+      )}
     </div>
   );
 });
@@ -208,7 +215,7 @@ const Search = memo(function Search({ block }: { block: SearchBlock }) {
     <div className="flex items-center gap-2 text-[12.5px] text-muted">
       {block.status === "searching" ? <Spinner className="h-3 w-3" /> : <Globe className={`h-3.5 w-3.5 ${block.status === "failed" ? "text-danger" : "text-faint"}`} />}
       <span>
-        {block.kind}
+        {searchKind(block.kind)}
         {block.text && (
           <span className="ml-1.5 font-mono text-[12px] text-faint">
             {block.status === "failed" ? `✗ ${block.text}` : block.text}
@@ -218,6 +225,15 @@ const Search = memo(function Search({ block }: { block: SearchBlock }) {
     </div>
   );
 });
+
+const SEARCH_KINDS: Record<string, Key> = {
+  "Web search": "search.web",
+  "Open page": "search.open",
+  "Find in page": "search.find",
+};
+
+/** A web search's kind, in the UI's language (the core names it in English). */
+const searchKind = (kind: string): string => (SEARCH_KINDS[kind] ? t(SEARCH_KINDS[kind] as Key) : kind);
 
 /** The icon a tool's row wears. */
 function toolIcon(block: ToolBlock) {
@@ -254,6 +270,10 @@ const Output = memo(function Output({ text, exitCode }: { text: string; exitCode
   );
 });
 
+/** A tool call's change to the workspace, for its diff and its row's count. */
+const changeOf = (block: ToolBlock): EditPreview | null =>
+  editPreview(block.tool, block.args) ?? writePreview(block.tool, block.args, block.before);
+
 /** What a tool call shows when opened. */
 function ToolDetails({ block }: { block: ToolBlock }) {
   const { meta } = toolIcon(block);
@@ -264,7 +284,7 @@ function ToolDetails({ block }: { block: ToolBlock }) {
       return null;
     }
   })();
-  const preview = editPreview(block.tool, block.args) ?? writePreview(block.tool, block.args);
+  const preview = changeOf(block);
   return (
     <div className="space-y-2 border-t border-border px-3 py-2.5">
       {preview ? (
@@ -309,6 +329,10 @@ function ToolDetails({ block }: { block: ToolBlock }) {
 const ToolRow = memo(function ToolRow({ block, project }: { block: ToolBlock; project: string }) {
   const [open, setOpen] = useState(false);
   const { meta, Icon } = toolIcon(block);
+  // The change is only sized while the row is folded, and shown once it is open.
+  const change = useMemo(() => changeOf(block), [block]);
+  const added = change?.files.reduce((sum, file) => sum + file.added, 0) ?? 0;
+  const removed = change?.files.reduce((sum, file) => sum + file.removed, 0) ?? 0;
   const failed = block.status === "done" && block.exitCode !== null && block.exitCode !== 0;
   const openFile = useApp((state) => state.openFile);
   return (
@@ -348,6 +372,13 @@ const ToolRow = memo(function ToolRow({ block, project }: { block: ToolBlock; pr
           )}
           <span className="ml-auto flex shrink-0 items-center gap-1.5 pr-2 text-[11.5px] text-faint">
             {block.durationMs != null && block.durationMs >= 1000 && <span>{formatDuration(block.durationMs)}</span>}
+            {(added > 0 || removed > 0) && (
+              <span className="font-mono">
+                {added > 0 && <span className="text-add-fg">+{added}</span>}
+                {added > 0 && removed > 0 && " "}
+                {removed > 0 && <span className="text-del-fg">−{removed}</span>}
+              </span>
+            )}
             {failed && <span className="rounded bg-danger-soft px-1.5 py-px font-mono text-danger">{t("block.exitCode", { code: block.exitCode ?? 0 })}</span>}
             {block.images.length > 0 && <span>{t("block.images", { count: block.images.length })}</span>}
           </span>

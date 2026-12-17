@@ -9,6 +9,8 @@
 // Every function here is total: malformed arguments yield the generic card.
 // A preview is a nicety, never a parse the transcript depends on.
 
+import { structuredPatch } from "diff";
+
 /** Unchanged lines shown on each side of an `edit_file` change. */
 const EDIT_CONTEXT = 3;
 
@@ -136,13 +138,37 @@ export function editPreview(tool: string, args: string): EditPreview | null {
   }
 }
 
-/** `write_file`'s whole content, as a file added. */
-export function writePreview(tool: string, args: string): EditPreview | null {
+/** What a `write_file` call replaced, as the runtime read the file before the call ran. */
+export interface WriteSnapshot {
+  path: string;
+  /** Whether there was a file to replace. */
+  existed: boolean;
+  /** Its text: absent for a new file, and for one too large to keep or not text. */
+  content?: string;
+}
+
+/**
+ * What a `write_file` call wrote: the change to the file it replaced when the
+ * runtime caught what was there (`before`), else the whole text, as a file
+ * added — which is also what a replayed transcript shows, having no snapshot.
+ *
+ * Nothing to show for a file that was there and whose text was not kept, or
+ * that the call left as it was.
+ */
+export function writePreview(tool: string, args: string, before?: WriteSnapshot | null): EditPreview | null {
   if (tool !== "write_file") return null;
   const a = parseArgs(args);
   const path = a ? str(a.path) : "";
   const content = a ? str(a.content) : "";
   if (!path) return null;
+  if (before?.existed) {
+    return before.content == null ? null : rewritePreview(path, before.content, content);
+  }
+  return asAdded(path, content);
+}
+
+/** `write_file`'s whole content, as a file added. */
+function asAdded(path: string, content: string): EditPreview {
   const lines = content.split("\n");
   // A trailing newline is not an extra empty line.
   if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
@@ -159,6 +185,17 @@ export function writePreview(tool: string, args: string): EditPreview | null {
       },
     ],
   };
+}
+
+/** The lines that differ between a file's old text and its new. */
+function rewritePreview(path: string, before: string, content: string): EditPreview | null {
+  // Line endings are not a change.
+  const old = before.replace(/\r\n/g, "\n");
+  const next = content.replace(/\r\n/g, "\n");
+  const { hunks } = structuredPatch(path, path, old, next, "", "", { context: 3 });
+  if (hunks.length === 0) return null;
+  const text = hunks.map((hunk) => `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@\n${hunk.lines.join("\n")}\n`);
+  return parseUnified(`--- ${path}\n+++ ${path}\n${text.join("")}`);
 }
 
 /**
@@ -310,6 +347,8 @@ export function parseUnified(diff: string): EditPreview {
       continue;
     }
     if (!hunk) continue;
+    // `\ No newline at end of file`: said by the marks either side of it.
+    if (line.startsWith("\\")) continue;
     const [mark, ...rest] = line;
     const text = rest.join("");
     if (mark === "+") {

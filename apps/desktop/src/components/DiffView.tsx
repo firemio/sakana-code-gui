@@ -7,41 +7,63 @@ import type { FileDiff as FileChange } from "@sakana-gui/protocol";
 
 import { Collapse } from "../ui";
 
-/** A file's lines with a running line number for each side. */
+/** A real `@@ -a,b +c,d @@` header, with where each side starts. */
+const HUNK_RANGE = /@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+
+/** A file's lines, each gutter showing the line's number on both sides. */
 function Lines({ file }: { file: FileChange }) {
-  let oldLine = 0;
-  let newLine = 0;
-  // A real `@@ -a,b +c,d @@` header says where each side starts; a synthesized
-  // one (`@@ @@`) does not, and the gutter stays blank.
-  const first = file.hunks[0]?.header ?? "";
-  const range = /@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(first);
-  if (range) {
-    oldLine = Number(range[1]) - 1;
-    newLine = Number(range[2]) - 1;
+  // The widest number on each side, so the two columns stay put.
+  let widest = 1;
+  for (const hunk of file.hunks) {
+    const range = HUNK_RANGE.exec(hunk.header);
+    if (!range) continue;
+    widest = Math.max(
+      widest,
+      Number(range[1]) + hunk.lines.filter((line) => line.type !== "add").length,
+      Number(range[2]) + hunk.lines.filter((line) => line.type !== "remove").length,
+    );
   }
-  const numbered = range !== null;
+  // Every hunk of a synthesized header (`@@ @@`) or a real one: they do not mix.
+  const numbered = HUNK_RANGE.test(file.hunks[0]?.header ?? "");
+  const columns = { gridTemplateColumns: numbered ? `repeat(2, ${String(widest).length}ch)` : "1.2em" };
   return (
     <div className="diff">
-      {file.hunks.map((hunk, hunkIndex) => (
-        <div key={hunkIndex}>
-          {hunkIndex > 0 && (
-            <div className="diff-line hunk">
-              <span className="diff-gutter">…</span>
-              <span className="diff-text">{hunk.header.trim()}</span>
-            </div>
-          )}
-          {hunk.lines.map((line, lineIndex) => {
-            const oldNo = line.type === "add" ? "" : String(++oldLine);
-            const newNo = line.type === "remove" ? "" : String(++newLine);
-            return (
-              <div key={lineIndex} className={`diff-line ${line.type}`}>
-                <span className="diff-gutter">{numbered ? `${oldNo} ${newNo}`.trim() : line.type === "add" ? "+" : line.type === "remove" ? "−" : ""}</span>
-                <span className="diff-text">{line.text || " "}</span>
+      {file.hunks.map((hunk, hunkIndex) => {
+        // A real header says where each side starts; without one, the gutter
+        // shows only the sign.
+        const range = HUNK_RANGE.exec(hunk.header);
+        let oldLine = range ? Number(range[1]) - 1 : 0;
+        let newLine = range ? Number(range[2]) - 1 : 0;
+        return (
+          <div key={hunkIndex}>
+            {hunkIndex > 0 && (
+              <div className="diff-line hunk">
+                <span className="diff-gutter">…</span>
+                <span className="diff-text">{hunk.header.trim()}</span>
               </div>
-            );
-          })}
-        </div>
-      ))}
+            )}
+            {hunk.lines.map((line, lineIndex) => {
+              const oldNo = line.type === "add" ? "" : String(++oldLine);
+              const newNo = line.type === "remove" ? "" : String(++newLine);
+              return (
+                <div key={lineIndex} className={`diff-line ${line.type}`}>
+                  <span className="diff-gutter" style={columns}>
+                    {numbered ? (
+                      <>
+                        <span>{oldNo}</span>
+                        <span>{newNo}</span>
+                      </>
+                    ) : (
+                      <span>{line.type === "add" ? "+" : line.type === "remove" ? "−" : ""}</span>
+                    )}
+                  </span>
+                  <span className="diff-text">{line.text || " "}</span>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
     </div>
   );
 }
