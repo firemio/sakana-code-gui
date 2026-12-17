@@ -52,6 +52,11 @@ export function SessionView() {
   // A closed session stays readable; its composer is replaced by a way back.
   const closed = session?.status === "closed";
 
+  // The window's title follows what is on screen, as the taskbar shows it.
+  useEffect(() => {
+    document.title = active?.kind === "session" ? `${title} · Sakana Code` : "Sakana Code";
+  }, [title, active?.kind]);
+
   return (
     <div className="flex min-w-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
