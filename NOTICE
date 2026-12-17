@@ -1,0 +1,35 @@
+sakana-code-gui
+Copyright 2026 firemio
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+------------------------------------------------------------------------------
+
+This product includes code developed by the Sakana AI team for SakanaCode
+(https://github.com/SakanaAI/SakanaCode), licensed under the Apache
+License, Version 2.0:
+
+  * `crates/sakana-runtime/src/policy.rs` ports the `sakana` CLI's permission
+    policy: what each permission mode allows, the workspace roots, and
+    which paths may be read.
+  * `crates/sakana-runtime/src/sessions/fork.rs` ports the CLI's session
+    forking.
+  * `crates/sakana-runtime/src/trust.rs` follows the core's trusted
+    repository check, with its signature and its file.
+
+`sakanacode-core` itself is used unmodified, as a dependency from
+crates.io, and brings the agent: its tools, middleware modules, sandbox,
+and session transcripts.
+
+This project is a community effort. It is not affiliated with, endorsed
+by, or supported by Sakana AI.
