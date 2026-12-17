@@ -12,11 +12,11 @@
   "exports": {
     ".": "./src/index.ts"
   },
-  "dependencies": {
-    "zustand": "^5.1.0"
-  },
   "devDependencies": {
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "diff": "^9.0.0"
   }
 }
