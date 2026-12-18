@@ -79,6 +79,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Checked, built, and started — and reported. But a failure here holds
     # back neither the other platforms nor a release: nobody here has run it.
+    #
+    # On a tag, where its installers are made, and on a pull request — not on
+    # a push to a branch. When GitHub has no Apple Silicon runner to give, it
+    # cancels the leg, and that marks the commit failed for all that every
+    # other job passed.
+    if: github.event_name == 'pull_request' || github.ref_type == 'tag'
     continue-on-error: true
     strategy:
       fail-fast: false
