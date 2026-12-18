@@ -72,6 +72,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn plain_leaves_a_plain_path_alone() {
+        let path = Path::new(if cfg!(windows) { r"C:\work" } else { "/work" });
+        assert_eq!(plain(path), path);
+    }
+
+    /// The verbatim prefix is Windows'; elsewhere there is nothing to drop.
+    #[test]
+    #[cfg(windows)]
     fn plain_drops_the_verbatim_prefix() {
         let verbatim = Path::new(r"\\?\C:\work\app");
         assert!(verbatim.display().to_string().starts_with(r"\\?\"));
@@ -79,9 +87,6 @@ mod tests {
         // A path that cannot do without the prefix keeps it.
         let unsimplifiable = Path::new(r"\\?\C:\work\..\app");
         assert_eq!(plain(unsimplifiable), unsimplifiable);
-        // A path without the prefix is returned as it is.
-        let already = Path::new(if cfg!(windows) { r"C:\work" } else { "/work" });
-        assert_eq!(plain(already), already);
     }
 
     #[test]
