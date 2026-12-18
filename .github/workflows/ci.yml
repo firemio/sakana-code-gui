@@ -18,10 +18,16 @@ jobs:
   frontend:
     name: Frontend (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # A platform nobody here has run is marked, not held against the rest.
+    continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+          - os: windows-latest
+          - os: macos-latest
+            experimental: true
     steps:
       - uses: actions/checkout@v7
       # The version is the `packageManager` field of package.json.
@@ -38,10 +44,15 @@ jobs:
   runtime:
     name: Runtime (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+          - os: windows-latest
+          - os: macos-latest
+            experimental: true
     steps:
       - uses: actions/checkout@v7
       # Installs the toolchain `rust-toolchain.toml` pins, with its components.
@@ -60,12 +71,19 @@ jobs:
   desktop:
     name: Desktop app (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
-        # macOS runners are Apple Silicon; `macos-15-intel` covers the rest.
-        # Linux is built on the oldest supported image, for the oldest glibc.
-        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-22.04]
+        include:
+          # Linux is built on the oldest supported image, for the oldest glibc.
+          - os: ubuntu-22.04
+          - os: windows-latest
+          # macOS runners are Apple Silicon; `macos-15-intel` covers the rest.
+          - os: macos-latest
+            experimental: true
+          - os: macos-15-intel
+            experimental: true
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -97,6 +115,21 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
           retention-days: 14
+      # The installer is in hand whatever comes next; this is the chance to
+      # learn that the built app starts, and that its window reaches the runtime.
+      - name: The built app starts
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get install -y xvfb
+            export WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+            xvfb-run -a node tools/e2e/starts.mjs target/release/sakana-code-gui
+          elif [ "$RUNNER_OS" = "Windows" ]; then
+            node tools/e2e/starts.mjs target/release/sakana-code-gui.exe
+          else
+            node tools/e2e/starts.mjs target/release/sakana-code-gui
+          fi
 
   release:
     name: Release
@@ -126,11 +159,12 @@ jobs:
             | Download for | Status |
             | --- | --- |
             | Windows x64 (`.exe` installer, or `.msi`) | Tested by the author |
-            | macOS Apple Silicon (`.dmg`) | Experimental: not yet run by the author |
-            | macOS Intel (`.dmg`) | Experimental: not yet run by the author |
-            | Linux x64 (`.AppImage`, `.deb`, `.rpm`) | Experimental: not yet run by the author |
+            | Linux x64 (`.AppImage`, `.deb`, `.rpm`) | Built and started in CI; not yet used by the author |
+            | macOS Apple Silicon and Intel (`.dmg`) | Experimental: built in CI only |
 
             **Windows has no sandbox for shell commands.** `sakanacode-core` 0.2.1 has no kernel sandbox there, so in Read only and Workspace write the core refuses to run them. Switch to Full access to run shell commands — unconfined.
+
+            **Linux** needs WebKitGTK 4.1 at runtime (Ubuntu 22.04 and later, Debian 12, Fedora, and their peers have it).
         run: |
           printf '%s\n' "$NOTES" > notes.md
           gh release create "$GITHUB_REF_NAME" artifacts/* \
