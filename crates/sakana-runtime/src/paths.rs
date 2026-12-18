@@ -57,6 +57,39 @@ pub fn absolute(path: &Path) -> Result<PathBuf, RpcError> {
     Ok(path_clean::clean(&absolute))
 }
 
+/// Resolve a path that need not exist yet the way an existing one is
+/// resolved: absolute and clean, then — as far as the disk can say — through
+/// the nearest ancestor that exists, canonically, with the rest appended as
+/// spelled.
+///
+/// A folder reached by another spelling — a symlink, another case or a short
+/// name on Windows — then is where it really is, and what is new under it
+/// lies in a project, or outside it, whichever way the path was written.
+pub fn resolve(path: &Path) -> Result<PathBuf, RpcError> {
+    let mut missing = Vec::new();
+    let mut ancestor = absolute(path)?;
+    loop {
+        if let Ok(mut real) = normalize(&ancestor) {
+            real.extend(missing.into_iter().rev());
+            return Ok(real);
+        }
+        match (ancestor.parent(), ancestor.file_name()) {
+            (Some(parent), Some(name)) => {
+                let parent = parent.to_path_buf();
+                missing.push(name.to_owned());
+                ancestor = parent;
+            }
+            // Not even the root is there.
+            _ => {
+                return Err(RpcError::invalid_path(
+                    path.display(),
+                    "nothing along the path exists",
+                ))
+            }
+        }
+    }
+}
+
 /// Whether `path` is `root` or lies underneath it.
 pub fn is_within(path: &Path, root: &Path) -> bool {
     path == root || path.starts_with(root)
@@ -65,6 +98,22 @@ pub fn is_within(path: &Path, root: &Path) -> bool {
 /// The error for a path that is not an existing directory.
 pub fn not_a_directory(path: &Path) -> RpcError {
     RpcError::invalid_path(path.display(), "not an existing directory")
+}
+
+/// The same folder spelled another way than it is on disk: through a symlink
+/// beside it — or, where making one takes a privilege (Windows, which does
+/// not mind the case), in capitals.
+#[cfg(test)]
+pub(crate) fn alias(target: &Path) -> PathBuf {
+    #[cfg(unix)]
+    let alias = {
+        let alias = target.with_file_name("alias");
+        std::os::unix::fs::symlink(target, &alias).unwrap();
+        alias
+    };
+    #[cfg(windows)]
+    let alias = PathBuf::from(target.display().to_string().to_uppercase());
+    alias
 }
 
 #[cfg(test)]
@@ -87,6 +136,36 @@ mod tests {
         // A path that cannot do without the prefix keeps it.
         let unsimplifiable = Path::new(r"\\?\C:\work\..\app");
         assert_eq!(plain(unsimplifiable), unsimplifiable);
+    }
+
+    /// A path that is not there yet resolves through the nearest folder that
+    /// is, so the same folder spelled another way is one path.
+    #[test]
+    fn what_is_not_there_yet_resolves_through_what_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("project");
+        std::fs::create_dir(&project).unwrap();
+        let real = normalize(&project).unwrap();
+        let alias = alias(&project);
+        let new = Path::new("src").join("new.rs");
+        assert!(!alias.join(&new).exists());
+        assert_eq!(resolve(&alias.join(&new)).unwrap(), real.join(&new));
+        // With folders missing on the way.
+        assert_eq!(
+            resolve(&alias.join("deep/er/new.rs")).unwrap(),
+            real.join("deep/er/new.rs")
+        );
+        // What exists resolves as ever.
+        std::fs::write(project.join("note.txt"), "x").unwrap();
+        assert_eq!(
+            resolve(&alias.join("note.txt")).unwrap(),
+            normalize(&project.join("note.txt")).unwrap()
+        );
+        // A relative path resolves from here.
+        assert!(is_within(
+            &resolve(Path::new("src/new.rs")).unwrap(),
+            &absolute(Path::new(".")).unwrap()
+        ));
     }
 
     #[test]

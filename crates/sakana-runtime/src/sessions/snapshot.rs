@@ -47,8 +47,8 @@ pub async fn before_write(event: &Event, project: &str) -> Option<Value> {
 
 fn read(path: &str, project: &Path) -> Option<Value> {
     let root = paths::normalize(project).ok()?;
-    // Lexically resolved: the file need not exist yet.
-    let full = paths::plain(&paths::absolute(&project.join(path)).ok()?);
+    // Resolved as far as the disk can say: the file need not exist yet.
+    let full = paths::resolve(&project.join(path)).ok()?;
     match paths::normalize(&full) {
         Ok(real) => {
             // Through a symlink, the file may be somewhere else altogether.
@@ -127,13 +127,29 @@ mod tests {
         assert_eq!(snapshot, json!({ "path": "src/new.rs", "existed": false }));
     }
 
+    /// The project spelled another way than it is on disk — a short name, a
+    /// symlink — is still the project, for a file it does not have yet.
+    #[tokio::test]
+    async fn a_new_file_is_noted_however_the_project_is_spelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("project");
+        std::fs::create_dir(&folder).unwrap();
+        let project = paths::alias(&folder).display().to_string();
+        let event = begin(
+            "write_file",
+            json!({ "path": "src/new.rs", "content": "fn main() {}" }),
+        );
+        let snapshot = before_write(&event, &project).await.unwrap();
+        assert_eq!(snapshot, json!({ "path": "src/new.rs", "existed": false }));
+    }
+
     #[tokio::test]
     async fn nothing_outside_the_project_is_read() {
         let dir = tempfile::tempdir().unwrap();
-        let project = dir.path().join("project");
-        std::fs::create_dir(&project).unwrap();
+        let folder = dir.path().join("project");
+        std::fs::create_dir(&folder).unwrap();
         std::fs::write(dir.path().join("secret.txt"), "keep out").unwrap();
-        let project = project.display().to_string();
+        let project = folder.display().to_string();
         let write = |path: &str| begin("write_file", json!({ "path": path, "content": "x" }));
         assert_eq!(before_write(&write("../secret.txt"), &project).await, None);
         // Nor is the existence of one reported.
@@ -141,6 +157,20 @@ mod tests {
         // An absolute path is held to the same rule.
         let outside = dir.path().join("secret.txt").display().to_string();
         assert_eq!(before_write(&write(&outside), &project).await, None);
+        // As is a folder of the project's that leads out of it — where a
+        // symlink takes no privilege to make.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.path(), folder.join("door")).unwrap();
+            assert_eq!(
+                before_write(&write("door/secret.txt"), &project).await,
+                None
+            );
+            assert_eq!(
+                before_write(&write("door/missing.txt"), &project).await,
+                None
+            );
+        }
     }
 
     #[tokio::test]
