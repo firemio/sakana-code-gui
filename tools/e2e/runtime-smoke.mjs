@@ -204,7 +204,7 @@ async function main() {
     .map((n) => ({ tool: n.params.event.msg.tool, before: n.params.before }));
   assert(begins.length === 1 && begins[0].tool === "write_file", `the turn's one call is the write (${JSON.stringify(begins)})`);
   assert(begins[0].before?.existed === true, `the write carries what it replaced (${JSON.stringify(begins[0].before)})`);
-  assert(begins[0].before.content === "the first line\nthe second line\n", "and that is the file as it was");
+  assert(begins[0].before?.content === "the first line\nthe second line\n", `and that is the file as it was (${JSON.stringify(begins[0].before)})`);
   assert(readFileSync(join(project, "note.txt"), "utf8") === "the first line\nTHE SECOND LINE\n", "the write then happened");
 
   // ---- Reasoning, a web search, streamed markdown
@@ -282,6 +282,15 @@ async function main() {
   assert(unknown === "method_not_found", `unknown method rejected (${unknown})`);
   const bad = await call("session.open", { project, config: { permission_mode: "yolo" } }).catch((e) => e.code);
   assert(bad === "invalid_params", `bad config rejected (${bad})`);
+
+  // What the write replaced was taken before the tool could run — by the
+  // hook in the core's own loop — and not read as the call was announced,
+  // with the write under way. The runtime's log says so when it has to.
+  const logs = await call("app.logs", { lines: 500 });
+  assert(
+    !logs.lines.some((line) => line.includes("the snapshot hook is not in the loop")),
+    "the snapshot hook is in the core's loop",
+  );
 
   ws.close();
   console.log("runtime smoke test passed");

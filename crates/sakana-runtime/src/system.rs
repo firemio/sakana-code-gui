@@ -8,6 +8,7 @@ use sakanacode_core::policy::Policy;
 use serde::Serialize;
 
 use crate::policy::{self, PermissionMode};
+use crate::sessions::snapshot;
 
 /// How the machine stands: where state lives, and what the sandbox does.
 #[derive(Debug, Clone, Serialize)]
@@ -115,8 +116,12 @@ fn middleware_disabled_by_env() -> bool {
 /// The built-in and user modules with their load status.
 fn middleware_entries() -> Vec<MiddlewareEntry> {
     let reports = middleware::reload_user_middlewares();
+    // The rebuild leaves the GUI's own hook out. Back it goes — and out of
+    // this list, which is of the modules a user may switch off.
+    snapshot::register();
     let mut entries: Vec<MiddlewareEntry> = middleware::registered_middlewares()
         .into_iter()
+        .filter(|info| info.id != snapshot::ID)
         .map(|info| MiddlewareEntry {
             enabled: true,
             error: None,

@@ -8,7 +8,7 @@
 
 mod actor;
 mod fork;
-mod snapshot;
+pub(crate) mod snapshot;
 
 pub use actor::{SessionHandle, SessionInfo, SessionStatus};
 
@@ -216,6 +216,9 @@ impl Sessions {
             }
             None => Vec::new(),
         };
+        // The hook that keeps what a write replaces has to be in the core's
+        // registry before the first tool call.
+        snapshot::register();
         let state =
             config::agent_state(client, &project, engine, &resolved, Arc::clone(&self.store));
         let convo = match session_id {

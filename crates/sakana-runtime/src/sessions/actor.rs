@@ -322,8 +322,23 @@ impl Actor {
             SessionStatus::Running
         });
         let mut params = json!({ "session_id": self.session_id, "event": event });
-        // What a write is about to replace, read while it is still there.
-        if let Some(before) = snapshot::before_write(&event, &self.shared.info().project).await {
+        // What a write is about to replace. The hook had it before the tool
+        // could run; where no hook did, the file is read now, the write
+        // possibly under way — and the log says so.
+        let before = match snapshot::take(&event, &self.session_id) {
+            Some(before) => Some(before),
+            None => {
+                let before = snapshot::before_write(&event, &self.shared.info().project).await;
+                if before.is_some() {
+                    log::info!(
+                        "the snapshot hook is not in the loop: what a write replaced was read as \
+                         the call was announced"
+                    );
+                }
+                before
+            }
+        };
+        if let Some(before) = before {
             params["before"] = before;
         }
         self.emit(methods::SESSION_EVENT, params);
