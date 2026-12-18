@@ -14,20 +14,16 @@ concurrency:
 permissions:
   contents: read
 
+# What is tested and built where. Windows and Linux are the platforms in use;
+# macOS is checked and built, but nothing waits on it (see `macos`).
 jobs:
   frontend:
     name: Frontend (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # A platform nobody here has run is marked, not held against the rest.
-    continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-          - os: windows-latest
-          - os: macos-latest
-            experimental: true
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       # The version is the `packageManager` field of package.json.
@@ -44,18 +40,13 @@ jobs:
   runtime:
     name: Runtime (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-          - os: windows-latest
-          - os: macos-latest
-            experimental: true
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
-      # Installs the toolchain `rust-toolchain.toml` pins, with its components.
+      # The toolchain `rust-toolchain.toml` pins, with its components.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
@@ -71,19 +62,29 @@ jobs:
   desktop:
     name: Desktop app (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Linux is built on the oldest supported image, for the oldest glibc.
-          - os: ubuntu-22.04
-          - os: windows-latest
-          # macOS runners are Apple Silicon; `macos-15-intel` covers the rest.
-          - os: macos-latest
-            experimental: true
-          - os: macos-15-intel
-            experimental: true
+        # Linux is built on the oldest supported image, for the oldest glibc.
+        os: [ubuntu-22.04, windows-latest]
+    steps:
+      # A local action is read from the checkout.
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/desktop
+        with:
+          artifact: sakana-code-gui-${{ matrix.os }}-${{ runner.arch }}
+
+  macos:
+    name: macOS (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # Checked, built, and started — and reported. But a failure here holds
+    # back neither the other platforms nor a release: nobody here has run it.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        # The runners are Apple Silicon; `macos-15-intel` covers the rest.
+        os: [macos-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -91,50 +92,24 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      # The toolchain `rust-toolchain.toml` pins, with its components.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - name: Install the webview's libraries (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - run: pnpm install --frozen-lockfile
-      # The release build and its installers. The workspace owns `target/`.
-      - run: pnpm tauri build
-      - name: Collect the installers
-        shell: bash
-        run: |
-          mkdir -p artifacts
-          find target/release/bundle -mindepth 2 -maxdepth 2 -type f \
-            \( -name "*.exe" -o -name "*.msi" -o -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" \) \
-            -exec cp {} artifacts/ \;
-          ls -la artifacts
-      - uses: actions/upload-artifact@v7
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: cargo fmt --all --check
+      - run: cargo clippy -p sakana-runtime --all-targets -- -D warnings
+      - run: cargo test -p sakana-runtime
+      - run: cargo build -p sakana-runtime
+      - run: node tools/e2e/runtime-smoke.mjs
+      - uses: ./.github/actions/desktop
         with:
-          name: sakana-code-gui-${{ matrix.os }}-${{ runner.arch }}
-          path: artifacts/*
-          if-no-files-found: error
-          retention-days: 14
-      # The installer is in hand whatever comes next; this is the chance to
-      # learn that the built app starts, and that its window reaches the runtime.
-      - name: The built app starts
-        continue-on-error: true
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo apt-get install -y xvfb
-            export WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
-            xvfb-run -a node tools/e2e/starts.mjs target/release/sakana-code-gui
-          elif [ "$RUNNER_OS" = "Windows" ]; then
-            node tools/e2e/starts.mjs target/release/sakana-code-gui.exe
-          else
-            node tools/e2e/starts.mjs target/release/sakana-code-gui
-          fi
+          artifact: sakana-code-gui-${{ matrix.os }}-${{ runner.arch }}
 
   release:
     name: Release
-    # Only a tag publishes; the builds for it are a prerequisite.
+    # Only a tag publishes; Windows and Linux are the prerequisite.
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [frontend, runtime, desktop]
     runs-on: ubuntu-latest
@@ -149,7 +124,7 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-          # What every release should say, before the generated changelog.
+          # What every release says, before the generated changelog.
           NOTES: |
             ## Before you install
 
@@ -160,16 +135,50 @@ jobs:
             | Download for | Status |
             | --- | --- |
             | Windows x64 (`.exe` installer, or `.msi`) | Tested by the author |
-            | Linux x64 (`.AppImage`, `.deb`, `.rpm`) | Built and started in CI; not yet used by the author |
-            | macOS Apple Silicon and Intel (`.dmg`) | Experimental: built in CI only |
+            | Linux x64 (`.AppImage`, `.deb`, `.rpm`) | Built, and started, in CI on Ubuntu 22.04; not yet used by the author |
+            | macOS Apple Silicon and Intel (`.dmg`) | Experimental: built in CI, never used by the author. Added once its build is done |
 
             **Windows has no sandbox for shell commands.** `sakanacode-core` 0.2.1 has no kernel sandbox there, so in Read only and Workspace write the core refuses to run them. Switch to Full access to run shell commands — unconfined.
 
-            **Linux** needs WebKitGTK 4.1 at runtime (Ubuntu 22.04 and later, Debian 12, Fedora, and their peers have it).
+            **Linux** needs WebKitGTK 4.1 at runtime (Ubuntu 22.04 and later, Debian 12, Fedora, and their peers have it). The AppImage also needs `libfuse2` where that is not installed by default, or `--appimage-extract-and-run`.
+        # Created once. A release that is already there — published by hand
+        # while the builds ran, or by an earlier run — is completed instead.
         run: |
           printf '%s\n' "$NOTES" > notes.md
-          gh release create "$GITHUB_REF_NAME" artifacts/* \
-            --title "Sakana Code GUI ${GITHUB_REF_NAME#v}" \
-            --verify-tag \
-            --generate-notes \
-            --notes-file notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" artifacts/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" artifacts/* \
+              --title "Sakana Code GUI ${GITHUB_REF_NAME#v}" \
+              --verify-tag \
+              --generate-notes \
+              --notes-file notes.md
+          fi
+
+  release-macos:
+    name: Release (macOS)
+    # The macOS installers join the release when they exist, and are not missed
+    # when they do not.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: sakana-code-gui-macos-*
+          merge-multiple: true
+          if-no-files-found: ignore
+      - name: Add the macOS installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(artifacts/*)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no macOS installers were built"
+            exit 0
+          fi
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber

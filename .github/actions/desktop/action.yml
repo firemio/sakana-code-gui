@@ -1,0 +1,63 @@
+name: Desktop app
+description: >-
+  Builds the release app and its installers, offers them as a run artifact,
+  then checks that the built app starts and that its window reaches the runtime.
+
+inputs:
+  artifact:
+    description: What to call the run artifact the installers go into.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v6
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: pnpm
+    # The toolchain `rust-toolchain.toml` pins, with its components.
+    - run: rustup toolchain install
+      shell: bash
+    - uses: Swatinem/rust-cache@v2
+    - name: Install the webview's libraries (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+    # The workspace owns `target/`.
+    - name: Build
+      run: pnpm tauri build
+      shell: bash
+    - name: Collect the installers
+      shell: bash
+      run: |
+        mkdir -p artifacts
+        find target/release/bundle -mindepth 2 -maxdepth 2 -type f \
+          \( -name "*.exe" -o -name "*.msi" -o -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" \) \
+          -exec cp {} artifacts/ \;
+        ls -la artifacts
+    - uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact }}
+        path: artifacts/*
+        if-no-files-found: error
+        retention-days: 14
+    # The installers are in hand whatever comes next; this is the chance to
+    # learn that the built app starts, and that its window reaches the runtime.
+    - name: The built app starts
+      continue-on-error: true
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" = "Linux" ]; then
+          sudo apt-get install -y xvfb
+          export WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+          xvfb-run -a node tools/e2e/starts.mjs target/release/sakana-code-gui
+        elif [ "$RUNNER_OS" = "Windows" ]; then
+          node tools/e2e/starts.mjs target/release/sakana-code-gui.exe
+        else
+          node tools/e2e/starts.mjs target/release/sakana-code-gui
+        fi
