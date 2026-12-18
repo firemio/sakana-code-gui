@@ -156,6 +156,9 @@ jobs:
         #
         # What a release is about is `docs/releases/<tag>.md`, where there is
         # one; the changelog is generated either way, and comes last.
+        #
+        # The repository is named to `gh` every time: a job that has not
+        # checked it out gives `gh` no way to guess it.
         run: |
           {
             printf '%s\n' "$NOTES"
@@ -167,10 +170,11 @@ jobs:
           printf '\n' >> notes.md
           gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
             -f tag_name="$GITHUB_REF_NAME" --jq .body >> notes.md
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" artifacts/* --clobber
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" artifacts/* --clobber --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$GITHUB_REF_NAME" artifacts/* \
+              --repo "$GITHUB_REPOSITORY" \
               --title "Sakana Code GUI ${GITHUB_REF_NAME#v}" \
               --verify-tag \
               --notes-file notes.md
@@ -203,4 +207,4 @@ jobs:
             echo "no macOS installers were built"
             exit 0
           fi
-          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
