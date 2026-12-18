@@ -179,8 +179,9 @@ jobs:
   release-macos:
     name: Release (macOS)
     # The macOS installers join the release when they exist, and are not missed
-    # when they do not.
-    if: startsWith(github.ref, 'refs/tags/v')
+    # when they do not — however the macOS jobs ended: a failure, or a
+    # cancellation for want of a runner, holds nothing back.
+    if: ${{ !cancelled() && needs.release.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
     needs: [release, macos]
     runs-on: ubuntu-latest
     permissions:
