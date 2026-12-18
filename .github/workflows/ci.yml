@@ -116,6 +116,16 @@ jobs:
     permissions:
       contents: write
     steps:
+      # For the version, and for the notes a release commits with it.
+      - uses: actions/checkout@v7
+      - name: The tag names the version that was built
+        shell: bash
+        run: |
+          version="v$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)"
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, the app that was built is $version"
+            exit 1
+          fi
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
@@ -143,15 +153,26 @@ jobs:
             **Linux** needs WebKitGTK 4.1 at runtime (Ubuntu 22.04 and later, Debian 12, Fedora, and their peers have it). The AppImage also needs `libfuse2` where that is not installed by default, or `--appimage-extract-and-run`.
         # Created once. A release that is already there — published by hand
         # while the builds ran, or by an earlier run — is completed instead.
+        #
+        # What a release is about is `docs/releases/<tag>.md`, where there is
+        # one; the changelog is generated either way, and comes last.
         run: |
-          printf '%s\n' "$NOTES" > notes.md
+          {
+            printf '%s\n' "$NOTES"
+            if [ -f "docs/releases/$GITHUB_REF_NAME.md" ]; then
+              printf '\n'
+              cat "docs/releases/$GITHUB_REF_NAME.md"
+            fi
+          } > notes.md
+          printf '\n' >> notes.md
+          gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$GITHUB_REF_NAME" --jq .body >> notes.md
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" artifacts/* --clobber
           else
             gh release create "$GITHUB_REF_NAME" artifacts/* \
               --title "Sakana Code GUI ${GITHUB_REF_NAME#v}" \
               --verify-tag \
-              --generate-notes \
               --notes-file notes.md
           fi
 
