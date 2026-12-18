@@ -31,6 +31,7 @@
     "active": true,
     "targets": "all",
     "category": "DeveloperTool",
+    "publisher": "firemio",
     "shortDescription": "Desktop GUI for Sakana Code",
     "longDescription": "An unofficial desktop GUI for Sakana Code, built on the same sakanacode-core as the sakana CLI.",
     "icon": [
