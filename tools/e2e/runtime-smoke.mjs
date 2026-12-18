@@ -8,7 +8,7 @@
 // throwaway SAKANA_HOME, so nothing touches the user's real sessions or keys.
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -23,6 +23,10 @@ if (!existsSync(binary)) {
 const MOCK_PORT = 4399;
 const tempHome = mkdtempSync(join(tmpdir(), "sakana-gui-smoke-home-"));
 const project = mkdtempSync(join(tmpdir(), "sakana-gui-smoke-project-"));
+// The runtime names a project as it is on disk, and the temp folder need not
+// be spelled that way: `RUNNER~1` on a Windows runner, `/var` for
+// `/private/var` on macOS. Its answers are held to the spelling on disk.
+const projectOnDisk = realpathSync.native(project);
 
 const assert = (condition, message) => {
   if (!condition) throw new Error(`assertion failed: ${message}`);
@@ -129,9 +133,9 @@ async function main() {
 
   // ---- Project and a fresh session
   const added = await call("project.add", { path: project });
-  assert(added.path === project, `project added (${added.path})`);
+  assert(added.path === projectOnDisk, `project added, as it is on disk (${added.path})`);
   const settings = await call("settings.get");
-  assert(settings.recentProjects?.[0]?.path === project, "project recorded in settings");
+  assert(settings.recentProjects?.[0]?.path === projectOnDisk, "project recorded in settings, as it is on disk");
 
   const opened = await call("session.open", { project, config: {} });
   const sessionId = opened.info.id;
