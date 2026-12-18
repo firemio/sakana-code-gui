@@ -29,10 +29,8 @@ The official Sakana Code desktop app runs on macOS only. This one is for everywh
 | Platform | Runs | Sandboxed commands |
 | --- | --- | --- |
 | Windows 10/11 | Yes — the author's daily platform | **No.** `sakanacode-core` 0.2.1 has no kernel sandbox on Windows, so shell commands are refused in Read only and Workspace write. Use Full access to run them, unconfined. Reading and editing files is still confined to the mode's policy. |
-| macOS | Expected; not yet run by the author | The core's own sandbox |
-| Linux | Expected; not yet run by the author | The core's own sandbox |
-
-Builds for the platforms the author cannot run are marked experimental.
+| Linux x64 | Built, and started, in CI on Ubuntu 22.04; not yet used by the author | The core's own sandbox: Landlock and seccomp, which need kernel 5.13 or later |
+| macOS, Apple Silicon and Intel | Experimental: built in CI, never run | The core's own sandbox |
 
 ## Install
 
@@ -42,6 +40,8 @@ The builds are not signed:
 
 - On **Windows**, SmartScreen asks you to confirm before running an unknown app ("More info" → "Run anyway"). Windows 11 has the WebView2 Runtime the app needs; on Windows 10 the installer downloads it if it is missing.
 - On **macOS**, Gatekeeper refuses an unidentified app on first launch; open it from the Privacy & Security pane of System Settings.
+
+**Linux** comes as an `.AppImage`, a `.deb`, and an `.rpm`. All three need WebKitGTK 4.1, which Ubuntu 22.04 and later, Debian 12 and later, Fedora, and Arch ship. The AppImage also needs `libfuse2` where that is not installed by default (Ubuntu 22.04 and later) — or run it with `--appimage-extract-and-run`.
 
 Then sign in with your Sakana AI account — in the browser, or by pasting an API key from [console.sakana.ai](https://console.sakana.ai). The key is kept where the `sakana` CLI keeps it, so one sign-in serves both.
 
