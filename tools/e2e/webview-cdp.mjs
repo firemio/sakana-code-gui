@@ -3,7 +3,10 @@
 // and for looking at the real window without a screen.
 //
 //   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 \
-//     cargo run -p sakana-code-gui            # a debug build; release has no DevTools
+//     cargo run -p sakana-code-gui            # a debug build
+//
+// A release build answers too, where its window's `additionalBrowserArgs` name
+// the port — and then the page is `http://tauri.localhost/`, not `--match`'s.
 //
 //   node tools/e2e/webview-cdp.mjs eval "document.title"
 //   node tools/e2e/webview-cdp.mjs eval "window.__sakana.getState().connection"

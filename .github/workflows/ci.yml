@@ -36,6 +36,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - run: node --test "tools/release/*.test.mjs"
 
   runtime:
     name: Runtime (${{ matrix.os }})
@@ -73,6 +74,9 @@ jobs:
       - uses: ./.github/actions/desktop
         with:
           artifact: sakana-code-gui-${{ matrix.os }}-${{ runner.arch }}
+          # A pull request from elsewhere has no access to secrets: it builds
+          # unsigned, which is all a check needs.
+          signing_key: ${{ github.event_name == 'pull_request' && '' || secrets.TAURI_SIGNING_PRIVATE_KEY }}
 
   macos:
     name: macOS (${{ matrix.os }})
@@ -157,6 +161,8 @@ jobs:
             **Windows has no sandbox for shell commands.** `sakanacode-core` 0.2.1 has no kernel sandbox there, so in Read only and Workspace write the core refuses to run them. Switch to Full access to run shell commands — unconfined.
 
             **Linux** needs WebKitGTK 4.1 at runtime (Ubuntu 22.04 and later, Debian 12, Fedora, and their peers have it). The AppImage also needs `libfuse2` where that is not installed by default, or `--appimage-extract-and-run`.
+
+            **Updating.** From 0.1.3 on, the app looks for a newer release when it starts, and offers to install it and restart; Settings → System has "Check for updates". On Windows the installer runs with a progress bar and the app comes back. On Linux an AppImage is replaced where it is; a `.deb` or `.rpm` install asks for your password, as the package manager does. On macOS, download the new `.dmg`.
         # Created once. A release that is already there — published by hand
         # while the builds ran, or by an earlier run — is completed instead.
         #
@@ -185,6 +191,27 @@ jobs:
               --verify-tag \
               --notes-file notes.md
           fi
+      # What the app's updater reads to learn of this release. It goes up
+      # once the files it points at are on the page, under the names the page
+      # gives them, and it stops the job if a signed file is not there.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: The updater's list of the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets > assets.json
+          node tools/release/latest-json.mjs \
+            --tag "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pub-date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --dir artifacts \
+            --assets assets.json \
+            --expect windows-x86_64-nsis,windows-x86_64-msi,linux-x86_64-appimage,linux-x86_64-deb,linux-x86_64-rpm \
+            --out latest.json
+          gh release upload "$GITHUB_REF_NAME" latest.json --clobber --repo "$GITHUB_REPOSITORY"
 
   release-macos:
     name: Release (macOS)

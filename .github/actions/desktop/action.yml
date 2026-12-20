@@ -7,6 +7,12 @@ inputs:
   artifact:
     description: What to call the run artifact the installers go into.
     required: true
+  signing_key:
+    description: >-
+      The key the updater's files are signed with, as a release needs.
+      Nothing, for a build that is only checked.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -30,14 +36,23 @@ runs:
       shell: bash
     # The workspace owns `target/`.
     - name: Build
-      run: pnpm tauri build
       shell: bash
+      env:
+        TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.signing_key }}
+      run: |
+        # Given a key, the build also signs what the app's updater installs:
+        # each installer as it is, beside which it leaves the `.sig`.
+        if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+          pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":true}}'
+        else
+          pnpm tauri build
+        fi
     - name: Collect the installers
       shell: bash
       run: |
         mkdir -p artifacts
         find target/release/bundle -mindepth 2 -maxdepth 2 -type f \
-          \( -name "*.exe" -o -name "*.msi" -o -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" \) \
+          \( -name "*.exe" -o -name "*.msi" -o -name "*.msi.zip" -o -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" -o -name "*.sig" \) \
           -exec cp {} artifacts/ \;
         ls -la artifacts
     - uses: actions/upload-artifact@v7
