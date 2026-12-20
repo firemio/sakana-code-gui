@@ -292,7 +292,13 @@ function targetOf(state: State): { id: string | null; project: string; config: S
 export const useApp = create<State>((set, get) => {
   /** Report a failed call, with the busy case said plainly. */
   const report = (error: unknown, fallback: string): void => {
-    const text = RpcCallError.is(error, "session.busy") ? error.message : error instanceof Error && error.message ? error.message : fallback;
+    const text = RpcCallError.is(error, "session.busy")
+      ? error.message
+      : error instanceof Error && error.message
+        ? error.message
+        : typeof error === "string" && error
+          ? error
+          : fallback;
     get().toast({ kind: "error", title: fallback, body: text === fallback ? undefined : text });
   };
 
@@ -908,7 +914,9 @@ export const useApp = create<State>((set, get) => {
       try {
         const { login_id, url } = await client.call("auth.login.start");
         set({ login: { loginId: login_id, url } });
-        await openExternal(url);
+        // A browser that will not open is no reason to give up: the address
+        // is on screen, to open by hand.
+        await openExternal(url).catch((error: unknown) => report(error, t("signin.browserNotOpened")));
         await client.call("auth.login.wait", { login_id });
         set({ login: null, auth: await client.call("auth.status") });
         get().toast({ kind: "success", title: t("toast.signedIn") });

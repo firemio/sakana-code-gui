@@ -107,11 +107,15 @@ export async function pickFiles(title: string): Promise<string[]> {
   });
 }
 
-/** Open a web page in the system browser. */
+/** Open a web page in the system browser. Refused, it says which address, and why. */
 export async function openExternal(url: string): Promise<void> {
   if (inTauri()) {
     const { openUrl } = await import("@tauri-apps/plugin-opener");
-    await openUrl(url);
+    // The shell refuses an address as a bare string: an Error carries it on
+    // to whoever reports the failure.
+    await openUrl(url).catch((error: unknown) => {
+      throw new Error(`could not open ${url}: ${error instanceof Error ? error.message : String(error)}`);
+    });
     return;
   }
   window.open(url, "_blank", "noopener");

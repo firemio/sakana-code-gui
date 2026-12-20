@@ -94,13 +94,44 @@ export function ConnectScreen({ error }: { error: string | null }) {
 
 // ── Sign-in ─────────────────────────────────────────────────────────────
 
+/** A browser sign-in under way — and, where no browser opened it, the address to open by hand. */
+export function WaitingForBrowser() {
+  const { url, cancelLogin } = useApp(
+    useShallow((state) => ({ url: state.login?.url, cancelLogin: state.cancelLogin })),
+  );
+  if (!url) return null;
+  return (
+    <div className="text-[13px] text-muted">
+      <div className="flex flex-wrap items-center gap-3">
+        <Spinner />
+        {t("signin.waiting")}
+        <a
+          href={url}
+          onClick={(event) => {
+            event.preventDefault();
+            void openExternal(url).catch(() => undefined);
+          }}
+          className="text-accent underline"
+        >
+          {t("signin.openConsole")}
+        </a>
+        {/* At the end of the row, or of its own when the words before it fill the first. */}
+        <Button variant="ghost" className="ml-auto" onClick={cancelLogin}>
+          {t("signin.cancel")}
+        </Button>
+      </div>
+      <p className="mt-2 text-[12px]">{t("signin.byHand")}</p>
+      <code className="mt-1 block max-w-full rounded-md bg-inset px-2 py-1 font-mono text-[11.5px] break-all select-all text-faint">{url}</code>
+    </div>
+  );
+}
+
 /** The two ways to sign in, and the states between: a login in progress, or a key being pasted. */
 export function SignInPanel() {
-  const { login, startBrowserLogin, cancelLogin, setApiKey } = useApp(
+  const { login, startBrowserLogin, setApiKey } = useApp(
     useShallow((state) => ({
       login: state.login,
       startBrowserLogin: state.startBrowserLogin,
-      cancelLogin: state.cancelLogin,
       setApiKey: state.setApiKey,
     })),
   );
@@ -108,27 +139,7 @@ export function SignInPanel() {
   const [pasting, setPasting] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  if (login) {
-    return (
-      <div className="flex items-center gap-3 text-[13px] text-muted">
-        <Spinner />
-        {t("signin.waiting")}
-        <a
-          href={login.url}
-          onClick={(event) => {
-            event.preventDefault();
-            void openExternal(login.url);
-          }}
-          className="text-accent underline"
-        >
-          {t("signin.openConsole")}
-        </a>
-        <Button variant="ghost" onClick={cancelLogin}>
-          {t("signin.cancel")}
-        </Button>
-      </div>
-    );
-  }
+  if (login) return <WaitingForBrowser />;
   if (pasting) {
     return (
       <form

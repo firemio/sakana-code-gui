@@ -9,7 +9,8 @@ import type { Usage } from "@sakana-gui/protocol";
 import { formatTime, t } from "../i18n";
 import { openExternal } from "../platform";
 import { useApp, type SettingsTab } from "../store";
-import { Button, Modal, Row, Segmented, Spinner, Switch } from "../ui";
+import { WaitingForBrowser } from "./Overlays";
+import { Button, Modal, Row, Segmented, Switch } from "../ui";
 
 const TABS: { id: SettingsTab; label: "settings.general" | "settings.account" | "settings.tools" | "settings.system" | "settings.about" }[] = [
   { id: "general", label: "settings.general" },
@@ -113,12 +114,11 @@ function General() {
 }
 
 function Account() {
-  const { auth, login, startBrowserLogin, cancelLogin, setApiKey, logout } = useApp(
+  const { auth, login, startBrowserLogin, setApiKey, logout } = useApp(
     useShallow((state) => ({
       auth: state.auth,
       login: state.login,
       startBrowserLogin: state.startBrowserLogin,
-      cancelLogin: state.cancelLogin,
       setApiKey: state.setApiKey,
       logout: state.logout,
     })),
@@ -162,25 +162,7 @@ function Account() {
           </div>
         )}
       </Row>
-      {login && (
-        <div className="flex items-center gap-3 py-4 text-[13px] text-muted">
-          <Spinner />
-          {t("signin.waiting")}
-          <a
-            href={login.url}
-            onClick={(event) => {
-              event.preventDefault();
-              void openExternal(login.url);
-            }}
-            className="text-accent underline"
-          >
-            {t("signin.openConsole")}
-          </a>
-          <Button variant="ghost" onClick={cancelLogin}>
-            {t("signin.cancel")}
-          </Button>
-        </div>
-      )}
+      <WaitingForBrowser />
       {!login && pasting && (
         <form
           className="flex flex-wrap items-center gap-2 py-4"
