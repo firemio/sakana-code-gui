@@ -33,6 +33,21 @@ import {
 } from "@sakana-gui/protocol";
 import { detectLang, setLang, t, type Lang } from "./i18n";
 import { createTransport, notify, openExternal, setQuitPrompt } from "./platform";
+import { findUpdate, updateKind, type FoundUpdate } from "./update";
+
+/** Where a look for an update left things. */
+export type UpdateState =
+  | { state: "idle" }
+  | { state: "checking" }
+  | { state: "current" }
+  | { state: "available"; version: string }
+  | { state: "downloading"; received: number; total: number | null }
+  | { state: "installing" }
+  | { state: "unsupported" }
+  | { state: "failed"; message: string };
+
+/** The release the last look found, to be had. */
+let foundUpdate: FoundUpdate | null = null;
 
 /** What the core needs before a manual compaction is worth asking for. */
 const MIN_COMPACT_TOKENS = 1024;
@@ -244,6 +259,12 @@ interface State {
   setApiKey: (key: string) => Promise<void>;
   logout: () => Promise<void>;
 
+  update: UpdateState;
+  /** Look for a newer release. `quiet` says nothing unless there is one. */
+  checkForUpdate: (options?: { quiet?: boolean }) => Promise<void>;
+  /** Take the release that was found: download it, put it in place, and restart. */
+  installUpdate: () => Promise<void>;
+
   setSettings: (patch: Partial<GuiSettings>) => Promise<void>;
   removeProject: (path: string) => Promise<void>;
   previewAttachment: (path: string) => Promise<AttachmentPreview | null>;
@@ -446,6 +467,83 @@ export const useApp = create<State>((set, get) => {
     if (project) await get().openSession(project, id);
   };
 
+  // ── Update ──
+
+  /** A turn is running in some open session. */
+  const aTurnIsRunning = () => Object.values(get().sessions).some((session) => session.status === "running");
+
+  /** Bring every conversation to a stop, as quitting does. */
+  const stopConversations = async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("prepare_update").catch(() => undefined);
+  };
+
+  const checkForUpdate: State["checkForUpdate"] = async (options) => {
+    const { update } = get();
+    if (update.state === "checking" || update.state === "downloading" || update.state === "installing") return;
+    set({ update: { state: "checking" } });
+    try {
+      if ((await updateKind()) === "none") {
+        set({ update: { state: "unsupported" } });
+        return;
+      }
+      const found = await findUpdate();
+      if (!found) {
+        set({ update: { state: "current" } });
+        return;
+      }
+      // Another release than the one that waited before: let that one go.
+      if (foundUpdate && foundUpdate.version !== found.version) void foundUpdate.release();
+      foundUpdate = found;
+      set({ update: { state: "available", version: found.version } });
+      // Said aloud once, on start-up; from here on the Settings page has it.
+      if (options?.quiet) {
+        get().toast(
+          {
+            kind: "info",
+            title: t("update.available", { version: found.version }),
+            body: t("update.availableBody"),
+            action: { label: t("update.install"), run: () => void get().installUpdate() },
+          },
+          { timeoutMs: 0 },
+        );
+      }
+    } catch (error) {
+      // On start-up this is not said aloud — offline is no news — but the Settings page has it.
+      set({ update: { state: "failed", message: `${t("update.checkFailed")} ${error instanceof Error ? error.message : String(error)}` } });
+      if (!options?.quiet) report(error, t("update.checkFailed"));
+    }
+  };
+
+  const installUpdate: State["installUpdate"] = async () => {
+    const found = foundUpdate;
+    if (!found) return;
+    const take = async () => {
+      set({ update: { state: "downloading", received: 0, total: null } });
+      try {
+        await found.install(
+          (received, total) => set({ update: { state: "downloading", received, total } }),
+          async () => {
+            await stopConversations();
+            set({ update: { state: "installing" } });
+          },
+        );
+      } catch (error) {
+        // Nothing was replaced: still to be had.
+        report(error, t("update.failed"));
+        set({ update: { state: "available", version: found.version } });
+      }
+    };
+    // What is running would be cut off by the restart: its owner decides.
+    if (aTurnIsRunning()) {
+      set({
+        confirm: { title: t("update.title"), body: t("update.running"), confirmLabel: t("update.install"), run: () => void take() },
+      });
+      return;
+    }
+    await take();
+  };
+
   return {
     client: null,
     connection: "none",
@@ -476,6 +574,7 @@ export const useApp = create<State>((set, get) => {
     zoom: null,
     unsent: null,
     promptHistory: [],
+    update: { state: "idle" },
 
     connect: (client, status) => {
       set({ client, connection: status });
@@ -944,6 +1043,9 @@ export const useApp = create<State>((set, get) => {
         report(error, t("signin.failed"));
       }
     },
+
+    checkForUpdate,
+    installUpdate,
 
     logout: async () => {
       const { client } = get();

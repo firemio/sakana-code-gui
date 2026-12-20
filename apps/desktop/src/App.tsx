@@ -51,6 +51,14 @@ export default function App() {
     if (url && isRuntimeUrl(url)) void useApp.getState().boot(url);
   }, []);
 
+  // With the runtime up, and nothing held up for it: is there a newer
+  // release? A development run is no release to be behind.
+  useEffect(() => {
+    if (!client || !inTauri() || import.meta.env.DEV) return;
+    const timer = setTimeout(() => void useApp.getState().checkForUpdate({ quiet: true }), 4000);
+    return () => clearTimeout(timer);
+  }, [client]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return;

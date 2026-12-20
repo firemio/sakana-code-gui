@@ -9,6 +9,7 @@ import type { Usage } from "@sakana-gui/protocol";
 import { formatTime, t } from "../i18n";
 import { openExternal } from "../platform";
 import { useApp, type SettingsTab } from "../store";
+import { RELEASES_URL } from "../update";
 import { WaitingForBrowser } from "./Overlays";
 import { Button, Modal, Row, Segmented, Switch } from "../ui";
 
@@ -294,6 +295,73 @@ function Tools() {
   );
 }
 
+/** Where this version stands against the latest release, and the way there. */
+function UpdateControl() {
+  const { update, checkForUpdate, installUpdate } = useApp(
+    useShallow((state) => ({ update: state.update, checkForUpdate: state.checkForUpdate, installUpdate: state.installUpdate })),
+  );
+  const busy = update.state === "checking" || update.state === "downloading" || update.state === "installing";
+  const status = (() => {
+    switch (update.state) {
+      case "idle":
+        return null;
+      case "checking":
+        return t("update.checking");
+      case "current":
+        return t("update.current");
+      case "available":
+        return t("update.available", { version: update.version });
+      case "downloading":
+        return update.total
+          ? t("update.downloadingAt", { percent: Math.min(100, Math.round((update.received / update.total) * 100)) })
+          : t("update.downloading");
+      case "installing":
+        return t("update.installing");
+      case "unsupported":
+        return t("update.unsupported");
+      case "failed":
+        return update.message;
+    }
+  })();
+  const releasePage = (
+    <a
+      href={RELEASES_URL}
+      onClick={(event) => {
+        event.preventDefault();
+        void openExternal(RELEASES_URL).catch(() => undefined);
+      }}
+      className="text-accent underline"
+    >
+      {t("update.releasePage")}
+    </a>
+  );
+  // An update in hand keeps its button: taken again if taking it failed.
+  const inHand = update.state === "available" || update.state === "downloading" || update.state === "installing";
+  return (
+    <Row label={t("update.title")} hint={status}>
+      <div className="flex items-center gap-4">
+        {update.state === "unsupported" ? (
+          releasePage
+        ) : (
+          <>
+            {inHand ? (
+              <Button variant="primary" disabled={busy} onClick={() => void installUpdate()}>
+                {t("update.install")}
+              </Button>
+            ) : (
+              <Button disabled={busy} onClick={() => void checkForUpdate()}>
+                {update.state === "checking" ? t("update.checking") : t("update.check")}
+              </Button>
+            )}
+            {/* Where looking failed, the page may still have it. */}
+            {update.state === "failed" && releasePage}
+          </>
+        )}
+      </div>
+    </Row>
+  );
+}
+
 function System() {
   const { appInfo, system } = useApp(
     useShallow((state) => ({ appInfo: state.appInfo, system: state.system })),
@@ -332,6 +400,7 @@ function System() {
           </div>
         </div>
       </div>
+      <UpdateControl />
       <div>
         <div className="mb-2 text-[13.5px] font-medium">{t("settings.paths")}</div>
         {path(t("settings.home"), appInfo?.sakana_home)}

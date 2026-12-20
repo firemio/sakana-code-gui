@@ -27,6 +27,13 @@
       "devCsp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420 ws://127.0.0.1:1420 http://localhost:1420 http://127.0.0.1:1420"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk3N0QzMTY2NkJBNUMwMUUKUldRZXdLVnJaakY5bHlUZ2NVWnJraFBBYXhuR2kzTHl6eTVqNUxreFc1UUUxMnYzaTZkV1NXbjkK",
+      "endpoints": ["https://github.com/firemio/sakana-code-gui/releases/latest/download/latest.json"],
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

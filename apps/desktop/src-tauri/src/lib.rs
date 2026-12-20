@@ -106,6 +106,33 @@ fn set_quit_prompt(app: AppHandle, prompt: QuitPrompt) {
         .expect("quit prompt poisoned") = prompt;
 }
 
+/// How this copy can take an update, which decides what the UI offers:
+/// `installer` on Windows; `appimage`, `deb` or `rpm` on Linux, as it was
+/// installed; `none` where the releases carry nothing to put in its place.
+#[tauri::command]
+fn update_kind() -> &'static str {
+    use tauri::utils::config::BundleType;
+    use tauri::utils::platform::bundle_type;
+    match std::env::consts::OS {
+        "windows" => "installer",
+        "linux" => match bundle_type() {
+            Some(BundleType::Deb) => "deb",
+            Some(BundleType::Rpm) => "rpm",
+            Some(BundleType::AppImage) => "appimage",
+            _ => "none",
+        },
+        _ => "none",
+    }
+}
+
+/// Stop every conversation, as quitting does, before an update replaces the
+/// app under it. An update waits on nothing less.
+#[tauri::command]
+async fn prepare_update(shell: State<'_, Shell>) -> Result<(), String> {
+    let _ = tokio::time::timeout(SHUTDOWN_GRACE, Arc::clone(&shell.runtime).shutdown()).await;
+    Ok(())
+}
+
 /// Whether any open session is in the middle of a turn.
 fn a_turn_is_running(runtime: &Runtime) -> bool {
     runtime
@@ -178,12 +205,16 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
             runtime_rpc,
             runtime_subscribe,
             notify,
-            set_quit_prompt
+            set_quit_prompt,
+            update_kind,
+            prepare_update
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
