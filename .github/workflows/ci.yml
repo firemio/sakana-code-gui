@@ -152,7 +152,7 @@ jobs:
             | --- | --- |
             | Windows x64 (`.exe` installer, or `.msi`) | Tested by the author |
             | Linux x64 (`.AppImage`, `.deb`, `.rpm`) | Built, and started, in CI on Ubuntu 22.04; not yet used by the author |
-            | macOS Apple Silicon and Intel (`.dmg`) | Experimental: built in CI, never used by the author. Added once its build is done |
+            | macOS Apple Silicon and Intel (`.dmg`) | Experimental: built, and started, in CI; never used by the author. They join the release a few minutes after the others |
 
             **Windows has no sandbox for shell commands.** `sakanacode-core` 0.2.1 has no kernel sandbox there, so in Read only and Workspace write the core refuses to run them. Switch to Full access to run shell commands — unconfined.
 
