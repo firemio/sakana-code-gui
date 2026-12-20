@@ -45,6 +45,18 @@
 
 起動したら Sakana AI のアカウントでサインインします。ブラウザで行うか、[console.sakana.ai](https://console.sakana.ai) の API キーを貼り付けてください。キーは `sakana` CLI と同じ場所に保存されるので、一度のサインインで両方に使えます。
 
+## 更新
+
+0.1.3 以降、アプリは起動時に新しいリリースを探し、あれば通知で知らせます。**「更新して再起動」**を押すと、アプリ固有の更新用の署名（上記のコード署名とは別で、アプリ自身が確かめます）を検証してからダウンロードしてインストールし、アプリを再起動します。それ以外のときは、設定の「システム」にある**「更新を確認」**から確認できます。0.1.2 以前は自動更新しないので、[Releases](https://github.com/firemio/sakana-code-gui/releases) から 0.1.3 を手動で入れてください。
+
+- **Windows**: 進捗バー付きでインストーラーが動き、その間はアプリが一度終了し、終わると再び起動します。
+- **Linux**: AppImage はその場所で置き換わります。`.deb` と `.rpm` でのインストールでは、パッケージマネージャーと同様にパスワードを求められます。
+- **macOS**: 新しい `.dmg` をダウンロードしてください。
+
+セッションのターンが実行中の場合は先に確認します。更新すると中止しますが、書き込み済みの内容は残ります。
+
+公開されたリリースが、掲げたバージョン用の署名で本当に署名されているかは `node tools/release/verify-release.mjs` で確認できます。
+
 ## 開発
 
 [Rust](https://rustup.rs)（リポジトリが動作確認済みのツールチェーンを固定しており、初回実行時に `rustup` が入れます）、[Node.js](https://nodejs.org) 22.12 以降、[pnpm](https://pnpm.io) 10 が必要です。
@@ -84,6 +96,10 @@ pnpm typecheck && pnpm test          # フロントエンドと protocol パッ�
 pnpm rust:check && pnpm rust:test    # フォーマット、clippy、Rust の単体テスト
 cargo build -p sakana-runtime && node tools/e2e/runtime-smoke.mjs   # WebSocket 越しの実際の会話
 ```
+
+### リリース
+
+`v<バージョン>` のタグ（`apps/desktop/src-tauri/tauri.conf.json`、Cargo のマニフェスト、各 `package.json` に入っているバージョン）を付けると、リリースが公開されます。内容はインストーラー（アップデーターが検証する署名 `.sig` 付き）と、アプリが読む一覧の `latest.json` です。CI はシークレット `TAURI_SIGNING_PRIVATE_KEY` で署名し、アプリは `tauri.conf.json` の公開鍵で検証します。シークレットを失うと、インストール済みのアプリは二度と更新を受け取れなくなるので、鍵のコピーを安全な場所に保管してください。リリースの説明は `docs/releases/<タグ>.md` です。公開後に `node tools/release/verify-release.mjs` を実行すると、公開されたものがアプリに受け入れられるかを確認できます。
 
 ## 仕組み
 

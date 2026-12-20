@@ -45,6 +45,18 @@ The builds are not signed:
 
 Then sign in with your Sakana AI account — in the browser, or by pasting an API key from [console.sakana.ai](https://console.sakana.ai). The key is kept where the `sakana` CLI keeps it, so one sign-in serves both.
 
+## Updating
+
+From 0.1.3 on, the app looks for a newer release when it starts, and says so with a notification. **Update and restart** downloads it, checks that it carries the app's own update signature — a check the app makes itself, separate from the code signatures above — installs it, and brings the app back. Settings → System has **Check for updates** for the rest of the time. 0.1.2 and earlier do not update themselves: install 0.1.3 by hand, from [Releases](https://github.com/firemio/sakana-code-gui/releases).
+
+- **Windows**: the installer runs with a progress bar; the app closes for it and comes back when it is done.
+- **Linux**: an AppImage is replaced where it is. A `.deb` or `.rpm` install asks for your password, as the package manager does.
+- **macOS**: download the new `.dmg`.
+
+A turn that is running is asked about first: updating stops it, and the session keeps what it had written.
+
+To check a published release yourself — that every file it offers is signed for the version it says — run `node tools/release/verify-release.mjs`.
+
 ## Development
 
 You need [Rust](https://rustup.rs) (the repository pins the toolchain it is known to build with, and `rustup` installs it on first use), [Node.js](https://nodejs.org) 22.12 or later, and [pnpm](https://pnpm.io) 10.
@@ -84,6 +96,10 @@ pnpm typecheck && pnpm test          # the frontend and the protocol package
 pnpm rust:check && pnpm rust:test    # format, clippy, and the Rust unit tests
 cargo build -p sakana-runtime && node tools/e2e/runtime-smoke.mjs   # a real conversation, over WebSocket
 ```
+
+### Releasing
+
+A tag `v<version>` — the version that `apps/desktop/src-tauri/tauri.conf.json`, the Cargo manifest, and the `package.json` files carry — publishes a release: the installers, each with the signature the updater checks (`.sig`), and `latest.json`, the list the app reads. CI signs with the `TAURI_SIGNING_PRIVATE_KEY` secret; the app checks against the public key in `tauri.conf.json`. Lose the secret and no installed app will take another update, so keep a copy of the key somewhere safe. What a release says is `docs/releases/<tag>.md`. Once it is out, `node tools/release/verify-release.mjs` checks that what was published is what the app will accept.
 
 ## How it is put together
 

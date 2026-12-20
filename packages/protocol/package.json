@@ -1,6 +1,6 @@
 {
   "name": "@sakana-gui/protocol",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Typed bridge between the Sakana Code GUI and the sakana-runtime harness: RPC types, core event bindings, transports, and the pure session state machine.",
