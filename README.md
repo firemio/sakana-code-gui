@@ -45,6 +45,8 @@ The builds are not signed:
 
 Then sign in with your Sakana AI account — in the browser, or by pasting an API key from [console.sakana.ai](https://console.sakana.ai). The key is kept where the `sakana` CLI keeps it, so one sign-in serves both.
 
+**In Chrome and Edge** (Chrome 142 and later), the browser asks before the console's page may hand the key to the app on your device. Choose **Allow** — right away, as the page does not wait long. If the console says it could not deliver the key, allow **Apps on device** for `console.sakana.ai` in the browser's site settings (`chrome://settings/content/siteDetails?site=https://console.sakana.ai`), or paste the key by hand.
+
 ## Updating
 
 From 0.1.3 on, the app looks for a newer release when it starts, and says so with a notification. **Update and restart** downloads it, checks that it carries the app's own update signature — a check the app makes itself, separate from the code signatures above — installs it, and brings the app back. Settings → System has **Check for updates** for the rest of the time. 0.1.2 and earlier do not update themselves: install 0.1.3 by hand, from [Releases](https://github.com/firemio/sakana-code-gui/releases).
