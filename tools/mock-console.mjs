@@ -7,6 +7,12 @@
 // listener, `http://127.0.0.1:<port>/callback`, as `{ state, api_key }`.
 // This one makes a key of its own and posts it the same way, on load.
 //
+// What it cannot stand in for: the real console is a public site, and a
+// public page may not post to an app on the device until the browser has
+// asked the user — Chrome and Edge have, since Chrome 142, and the page gives
+// up if the answer is not "Allow", and quick. A pass against this one says
+// the app's side of the flow works; it says nothing of that question.
+//
 //   node tools/mock-console.mjs
 //   SAKANA_CONSOLE_URL=http://127.0.0.1:4321 sakana-code-gui   → "Sign in with your browser"
 //

@@ -115,11 +115,12 @@ function General() {
 }
 
 function Account() {
-  const { auth, login, startBrowserLogin, setApiKey, logout } = useApp(
+  const { auth, login, startBrowserLogin, cancelLogin, setApiKey, logout } = useApp(
     useShallow((state) => ({
       auth: state.auth,
       login: state.login,
       startBrowserLogin: state.startBrowserLogin,
+      cancelLogin: state.cancelLogin,
       setApiKey: state.setApiKey,
       logout: state.logout,
     })),
@@ -163,7 +164,12 @@ function Account() {
           </div>
         )}
       </Row>
-      <WaitingForBrowser />
+      <WaitingForBrowser
+        pasteInstead={() => {
+          cancelLogin();
+          setPasting(true);
+        }}
+      />
       {!login && pasting && (
         <form
           className="flex flex-wrap items-center gap-2 py-4"

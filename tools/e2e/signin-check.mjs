@@ -7,8 +7,12 @@
 //   node tools/mock-console.mjs                              the console, on 4321
 //   SAKANA_CONSOLE_URL=http://127.0.0.1:4321                 in the app's environment, with
 //   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222
-//   pnpm tauri dev                                           a debug build: release has no DevTools
+//   pnpm tauri dev                                           a debug build
 //   node tools/e2e/signin-check.mjs                          at the sign-in screen, signed out
+//
+// The mock is served from the loopback, so the browser never asks whether
+// the page may reach an app on this device, as it does for the real console
+// in Chrome and Edge: see the head of `tools/mock-console.mjs`.
 //
 //   --port <n>      the app's DevTools port (default 9222)
 //   --console <n>   the mock console's port (default 4321)

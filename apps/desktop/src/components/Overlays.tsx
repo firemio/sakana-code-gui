@@ -94,12 +94,18 @@ export function ConnectScreen({ error }: { error: string | null }) {
 
 // ── Sign-in ─────────────────────────────────────────────────────────────
 
-/** A browser sign-in under way — and, where no browser opened it, the address to open by hand. */
-export function WaitingForBrowser() {
+/**
+ * A browser sign-in under way: the address to open by hand where no browser
+ * did, what to answer the browser when it asks — said before it does — and
+ * the way back when the key does not come.
+ */
+export function WaitingForBrowser({ pasteInstead }: { pasteInstead: () => void }) {
   const { url, cancelLogin } = useApp(
     useShallow((state) => ({ url: state.login?.url, cancelLogin: state.cancelLogin })),
   );
   if (!url) return null;
+  // Where Chrome and Edge keep a site's permissions, for the console the page is on.
+  const site = encodeURIComponent(new URL(url).origin);
   return (
     <div className="text-[13px] text-muted">
       <div className="flex flex-wrap items-center gap-3">
@@ -120,18 +126,30 @@ export function WaitingForBrowser() {
           {t("signin.cancel")}
         </Button>
       </div>
+      <p className="mt-2 text-[12px]">{t("signin.browserPermission")}</p>
       <p className="mt-2 text-[12px]">{t("signin.byHand")}</p>
       <code className="mt-1 block max-w-full rounded-md bg-inset px-2 py-1 font-mono text-[11.5px] break-all select-all text-faint">{url}</code>
+      <details className="mt-2 text-[12px]">
+        <summary className="cursor-pointer select-none hover:text-fg">{t("signin.notDelivered")}</summary>
+        <p className="mt-1.5 leading-relaxed">{t("signin.notDeliveredBody")}</p>
+        <code className="mt-1 block max-w-full rounded-md bg-inset px-2 py-1 font-mono text-[11.5px] break-all select-all text-faint">{`chrome://settings/content/siteDetails?site=${site}`}</code>
+        <code className="mt-1 block max-w-full rounded-md bg-inset px-2 py-1 font-mono text-[11.5px] break-all select-all text-faint">{`edge://settings/privacy/sitePermissions/allSites/siteDetails?site=${site}`}</code>
+        <p className="mt-1.5 leading-relaxed">{t("signin.notDeliveredEitherWay")}</p>
+        <Button className="mt-2" onClick={pasteInstead}>
+          {t("signin.pasteInstead")}
+        </Button>
+      </details>
     </div>
   );
 }
 
 /** The two ways to sign in, and the states between: a login in progress, or a key being pasted. */
 export function SignInPanel() {
-  const { login, startBrowserLogin, setApiKey } = useApp(
+  const { login, startBrowserLogin, cancelLogin, setApiKey } = useApp(
     useShallow((state) => ({
       login: state.login,
       startBrowserLogin: state.startBrowserLogin,
+      cancelLogin: state.cancelLogin,
       setApiKey: state.setApiKey,
     })),
   );
@@ -139,7 +157,16 @@ export function SignInPanel() {
   const [pasting, setPasting] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  if (login) return <WaitingForBrowser />;
+  if (login) {
+    return (
+      <WaitingForBrowser
+        pasteInstead={() => {
+          cancelLogin();
+          setPasting(true);
+        }}
+      />
+    );
+  }
   if (pasting) {
     return (
       <form
